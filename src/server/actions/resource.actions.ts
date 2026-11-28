@@ -3,7 +3,13 @@
 import { updateTag } from "next/cache";
 
 import { db } from "@/server/db";
-import { UnauthorizedError, requireAdminOrThrow } from "@/server/guards";
+import { resourcePermission } from "@/lib/auth/permissions";
+import {
+  FORBIDDEN_MESSAGE,
+  ForbiddenError,
+  UnauthorizedError,
+  requirePermissionOrThrow,
+} from "@/server/guards";
 import { getResource } from "@/resources";
 import type { NestedRelation, PrismaModelKey } from "@/resources/types";
 
@@ -15,7 +21,7 @@ import type { NestedRelation, PrismaModelKey } from "@/resources/types";
  * Une seule implémentation dessert toutes les ressources. Chaque action suit
  * systématiquement le même enchaînement (§15) :
  *
- *    requireAdminOrThrow()   ← authentification, avant toute autre chose
+ *    requirePermissionOrThrow()  ← authentification + rôle (RBAC), avant tout
  *    schema.parse(input)     ← validation Zod : rien d'invalide n'atteint la base
  *    prisma.<model>.…        ← persistance
  *    updateTag(…)            ← le site public reflète le changement aussitôt
@@ -81,6 +87,9 @@ function slugOf(record: Record<string, unknown> | null | undefined): string | nu
 }
 
 function toActionError(error: unknown): ActionResult<never> {
+  if (error instanceof ForbiddenError) {
+    return { ok: false, error: FORBIDDEN_MESSAGE };
+  }
   if (error instanceof UnauthorizedError) {
     return { ok: false, error: "Session expirée. Reconnectez-vous." };
   }
@@ -152,7 +161,7 @@ export async function createResourceAction(
   input: unknown,
 ): Promise<ActionResult<{ id: string }>> {
   try {
-    await requireAdminOrThrow();
+    await requirePermissionOrThrow(resourcePermission(resourceKey));
 
     const resource = getResource(resourceKey);
     const parsed = resource.schema.safeParse(input);
@@ -198,7 +207,7 @@ export async function updateResourceAction(
   input: unknown,
 ): Promise<ActionResult<{ id: string }>> {
   try {
-    await requireAdminOrThrow();
+    await requirePermissionOrThrow(resourcePermission(resourceKey));
 
     const resource = getResource(resourceKey);
     const parsed = resource.schema.safeParse(input);
@@ -245,7 +254,7 @@ export async function deleteResourceAction(
   id: string,
 ): Promise<ActionResult<null>> {
   try {
-    await requireAdminOrThrow();
+    await requirePermissionOrThrow(resourcePermission(resourceKey));
 
     const resource = getResource(resourceKey);
     // Le slug est relu avant la suppression : après, il n'existe plus.
@@ -281,7 +290,7 @@ export async function toggleResourceFieldAction(
   value: boolean,
 ): Promise<ActionResult<null>> {
   try {
-    await requireAdminOrThrow();
+    await requirePermissionOrThrow(resourcePermission(resourceKey));
 
     if (!TOGGLEABLE.has(field)) {
       return { ok: false, error: `Le champ « ${field} » n'est pas modifiable ainsi.` };
@@ -309,7 +318,7 @@ export async function reorderResourceAction(
   orderedIds: string[],
 ): Promise<ActionResult<null>> {
   try {
-    await requireAdminOrThrow();
+    await requirePermissionOrThrow(resourcePermission(resourceKey));
 
     const resource = getResource(resourceKey);
     const target = delegate(resource.model);

@@ -7,6 +7,7 @@ import { ResourceForm } from "@/components/admin/resource-form";
 import { Button } from "@/components/ui/button";
 import { ErrorState } from "@/components/ui/skeleton";
 import { getResource } from "@/resources";
+import { requirePermission } from "@/server/guards";
 import { getResourceOptions } from "@/server/queries/options";
 import { getResourceRecord, toSerializableResource } from "@/server/queries/resource";
 
@@ -27,6 +28,9 @@ const PROFILE_ID = "profile";
 export const metadata: Metadata = { title: "Profil" };
 
 export default async function AdminProfilePage() {
+  // Paramètres sensibles (identité, CV, SEO) : réservé au rôle ADMIN (RBAC).
+  await requirePermission("profile.manage");
+
   const resource = getResource("profile");
 
   const [record, options] = await Promise.all([

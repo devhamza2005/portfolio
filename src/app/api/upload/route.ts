@@ -7,6 +7,7 @@ import {
   sniffMimeType,
   validateFileMeta,
 } from "@/lib/upload";
+import { can } from "@/lib/auth/permissions";
 import { db } from "@/server/db";
 import { getCurrentUser } from "@/server/guards";
 import { getStorage, toMediaProvider } from "@/server/storage";
@@ -35,6 +36,9 @@ export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ error: "Authentification requise." }, { status: 401 });
+  }
+  if (!can(user.role, "media.upload")) {
+    return NextResponse.json({ error: "Permission insuffisante." }, { status: 403 });
   }
 
   let formData: FormData;

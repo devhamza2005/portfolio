@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { AdminShell } from "@/components/admin/admin-shell";
 import { ADMIN_NAV_STATIC, type AdminNavSection } from "@/config/admin-nav";
+import { can } from "@/lib/auth/permissions";
 import { listResources } from "@/resources";
 import { requireAdmin } from "@/server/guards";
 
@@ -40,7 +41,12 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
     ADMIN_NAV_STATIC[0]!,
     ...(contentSection.items.length ? [contentSection] : []),
     ADMIN_NAV_STATIC[1]!,
-  ];
+  ].map((section) => ({
+    ...section,
+    // Entrées masquées selon le rôle — confort uniquement : chaque page et
+    // chaque action revérifie la permission côté serveur.
+    items: section.items.filter((item) => !item.permission || can(user.role, item.permission)),
+  }));
 
   return (
     <AdminShell sections={sections} user={{ name: user.name, email: user.email }}>

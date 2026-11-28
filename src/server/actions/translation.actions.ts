@@ -13,7 +13,12 @@ import {
   translationUpsertSchema,
 } from "@/schemas/translation.schema";
 import { db } from "@/server/db";
-import { UnauthorizedError, requireAdminOrThrow } from "@/server/guards";
+import {
+  FORBIDDEN_MESSAGE,
+  ForbiddenError,
+  UnauthorizedError,
+  requirePermissionOrThrow,
+} from "@/server/guards";
 
 /**
  * ═══════════════════════════════════════════════════════════════════════════
@@ -22,7 +27,7 @@ import { UnauthorizedError, requireAdminOrThrow } from "@/server/guards";
  *
  * Mêmes garanties, dans le même ordre, que `resource.actions.ts` (§15) :
  *
- *    requireAdminOrThrow()   ← authentification, avant toute autre chose
+ *    requirePermissionOrThrow()  ← authentification + rôle (RBAC), avant tout
  *    schema.parse(input)     ← forme validée par Zod
  *    registre                ← l'entité ET le champ sont-ils traduisibles ?
  *    existence en base       ← la ligne visée existe-t-elle vraiment ?
@@ -108,7 +113,7 @@ export async function upsertTranslationAction(
   input: unknown,
 ): Promise<TranslationResult> {
   try {
-    await requireAdminOrThrow();
+    await requirePermissionOrThrow("translations.manage");
 
     const parsed = translationUpsertSchema.safeParse(input);
     if (!parsed.success) {
@@ -137,6 +142,7 @@ export async function upsertTranslationAction(
     revalidateTranslation(entity, locale);
     return { ok: true, message: "Traduction enregistrée." };
   } catch (error) {
+    if (error instanceof ForbiddenError) return { ok: false, error: FORBIDDEN_MESSAGE };
     if (error instanceof UnauthorizedError) {
       return { ok: false, error: "Session expirée. Reconnectez-vous." };
     }
@@ -150,7 +156,7 @@ export async function deleteTranslationAction(
   input: unknown,
 ): Promise<TranslationResult> {
   try {
-    await requireAdminOrThrow();
+    await requirePermissionOrThrow("translations.manage");
 
     const parsed = translationDeleteSchema.safeParse(input);
     if (!parsed.success) {
@@ -166,6 +172,7 @@ export async function deleteTranslationAction(
     revalidateTranslation(entity, locale);
     return { ok: true, message: "Traduction supprimée." };
   } catch (error) {
+    if (error instanceof ForbiddenError) return { ok: false, error: FORBIDDEN_MESSAGE };
     if (error instanceof UnauthorizedError) {
       return { ok: false, error: "Session expirée. Reconnectez-vous." };
     }

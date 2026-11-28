@@ -4,7 +4,12 @@ import { updateTag } from "next/cache";
 import { z } from "zod";
 
 import { db } from "@/server/db";
-import { UnauthorizedError, requireAdminOrThrow } from "@/server/guards";
+import {
+  FORBIDDEN_MESSAGE,
+  ForbiddenError,
+  UnauthorizedError,
+  requirePermissionOrThrow,
+} from "@/server/guards";
 import { getStorage } from "@/server/storage";
 import type { ActionResult } from "@/server/actions/resource.actions";
 
@@ -19,7 +24,7 @@ export async function updateMediaAction(
   input: unknown,
 ): Promise<ActionResult<null>> {
   try {
-    await requireAdminOrThrow();
+    await requirePermissionOrThrow("media.update");
 
     const parsed = updateMediaSchema.safeParse(input);
     if (!parsed.success) {
@@ -32,6 +37,7 @@ export async function updateMediaAction(
 
     return { ok: true, data: null, message: "Média mis à jour." };
   } catch (error) {
+    if (error instanceof ForbiddenError) return { ok: false, error: FORBIDDEN_MESSAGE };
     if (error instanceof UnauthorizedError) {
       return { ok: false, error: "Session expirée. Reconnectez-vous." };
     }
@@ -45,6 +51,11 @@ export async function updateMediaAction(
  * Empêche de supprimer une image encore affichée quelque part sur le site.
  */
 export async function getMediaUsage(id: string) {
+  // Exportée depuis un fichier "use server" : c'est donc une Server Action
+  // invocable directement par n'importe qui. Sans cette garde, un visiteur
+  // anonyme pouvait déclencher huit requêtes en base par appel.
+  await requirePermissionOrThrow("media.upload");
+
   const [projectCovers, projectImages, technologies, experiences, education, certifications, profileAvatar, profileOg] =
     await Promise.all([
       db.project.count({ where: { coverId: id } }),
@@ -80,7 +91,7 @@ export async function getMediaUsage(id: string) {
  */
 export async function deleteMediaAction(id: string): Promise<ActionResult<null>> {
   try {
-    await requireAdminOrThrow();
+    await requirePermissionOrThrow("media.delete");
 
     const usage = await getMediaUsage(id);
     if (usage.total > 0) {
@@ -117,6 +128,7 @@ export async function deleteMediaAction(id: string): Promise<ActionResult<null>>
 
     return { ok: true, data: null, message: "Média supprimé." };
   } catch (error) {
+    if (error instanceof ForbiddenError) return { ok: false, error: FORBIDDEN_MESSAGE };
     if (error instanceof UnauthorizedError) {
       return { ok: false, error: "Session expirée. Reconnectez-vous." };
     }
@@ -146,7 +158,7 @@ export async function listMediaAction(options?: {
   skip?: number;
 }): Promise<ActionResult<{ items: MediaItem[]; total: number }>> {
   try {
-    await requireAdminOrThrow();
+    await requirePermissionOrThrow("media.upload");
 
     const take = Math.min(options?.take ?? 48, 96);
     const skip = options?.skip ?? 0;
@@ -188,6 +200,7 @@ export async function listMediaAction(options?: {
 
     return { ok: true, data: { items, total } };
   } catch (error) {
+    if (error instanceof ForbiddenError) return { ok: false, error: FORBIDDEN_MESSAGE };
     if (error instanceof UnauthorizedError) {
       return { ok: false, error: "Session expirée. Reconnectez-vous." };
     }

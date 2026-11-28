@@ -1,26 +1,17 @@
 "use server";
 
-import { createHash } from "node:crypto";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { AuthError } from "next-auth";
 
-import { hit, reset } from "@/lib/rate-limit";
+import { safeInternalPath } from "@/lib/safe-redirect";
 import { loginSchema } from "@/schemas/auth.schema";
 import { signIn, signOut } from "@/server/auth";
+import { isRateLimitedSignin } from "@/server/auth-errors";
 
 export type LoginState = {
   error?: string;
   fieldErrors?: Partial<Record<"email" | "password", string>>;
 };
-
-/** Identifie l'appelant sans stocker d'adresse IP en clair. */
-async function callerKey() {
-  const headerList = await headers();
-  const forwarded = headerList.get("x-forwarded-for")?.split(",")[0]?.trim();
-  const ip = forwarded || headerList.get("x-real-ip") || "unknown";
-  return createHash("sha256").update(ip).digest("hex").slice(0, 32);
-}
 
 /**
  * Connexion au back-office.
@@ -28,6 +19,11 @@ async function callerKey() {
  * Le message d'erreur est volontairement identique que l'email soit inconnu ou
  * que le mot de passe soit faux : distinguer les deux cas permettrait
  * d'énumérer les comptes existants.
+ *
+ * La limitation de débit (5 tentatives / 5 min / IP) n'est plus faite ici
+ * mais dans `authorize()` (src/server/auth.ts), par lequel passent aussi les
+ * appels directs à l'endpoint Auth.js. Cette action ne fait que traduire le
+ * refus en message.
  */
 export async function loginAction(_prev: LoginState, formData: FormData): Promise<LoginState> {
   const parsed = loginSchema.safeParse({
@@ -44,33 +40,23 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
     return { fieldErrors };
   }
 
-  const key = `login:${await callerKey()}`;
-  const limit = hit(key, 5, 300); // 5 tentatives par tranche de 5 minutes
-
-  if (!limit.success) {
-    return {
-      error: `Trop de tentatives. Réessayez dans ${Math.ceil(limit.retryAfter / 60)} minute(s).`,
-    };
-  }
-
-  const rawTarget = formData.get("from");
   // Seules les redirections internes sont acceptées : une URL absolue
   // permettrait de renvoyer l'utilisateur vers un site tiers après connexion.
-  const target =
-    typeof rawTarget === "string" && rawTarget.startsWith("/") && !rawTarget.startsWith("//")
-      ? rawTarget
-      : "/admin";
+  const target = safeInternalPath(formData.get("from"), "/admin");
 
   try {
     await signIn("credentials", { ...parsed.data, redirect: false });
   } catch (error) {
+    if (isRateLimitedSignin(error)) {
+      const minutes = Math.max(1, Math.ceil(error.retryAfter / 60));
+      return { error: `Trop de tentatives. Réessayez dans ${minutes} minute(s).` };
+    }
     if (error instanceof AuthError) {
       return { error: "Identifiants incorrects." };
     }
     throw error;
   }
 
-  reset(key);
   redirect(target);
 }
 

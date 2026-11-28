@@ -2,12 +2,15 @@
 
 import { createHash } from "node:crypto";
 import { headers } from "next/headers";
+import { after } from "next/server";
 
 import { DEFAULT_LOCALE, isLocale, type Locale } from "@/lib/i18n/config";
 import { getDictionary } from "@/lib/i18n/dictionaries";
-import { hit } from "@/lib/rate-limit";
+import { getClientIp } from "@/lib/rate-limit/client-ip";
 import { makeContactSchema } from "@/schemas/contact.schema";
 import { db } from "@/server/db";
+import { notifyNewContactMessage } from "@/server/notifications";
+import { CONTACT_POLICY, consumeRateLimit } from "@/server/rate-limit";
 
 export type ContactState = {
   status: "idle" | "success" | "error";
@@ -83,17 +86,18 @@ export async function sendContactMessage(
   }
 
   const headerList = await headers();
-  const forwarded = headerList.get("x-forwarded-for")?.split(",")[0]?.trim();
-  const ip = forwarded || headerList.get("x-real-ip") || "unknown";
+  const ip = getClientIp(headerList);
+  // Empreinte conservée en base avec le message — calcul inchangé.
   const ipHash = createHash("sha256").update(ip).digest("hex").slice(0, 32);
 
-  const limit = hit(`contact:${ipHash}`, 3, 3600);
+  const limit = await consumeRateLimit(CONTACT_POLICY, ip);
   if (!limit.success) {
     return { status: "error", message: t.rateLimited };
   }
 
+  let saved: { id: string; name: string; email: string; subject: string | null; message: string; createdAt: Date };
   try {
-    await db.contactMessage.create({
+    saved = await db.contactMessage.create({
       data: {
         name: parsed.data.name,
         email: parsed.data.email,
@@ -102,11 +106,23 @@ export async function sendContactMessage(
         ipHash,
         userAgent: headerList.get("user-agent")?.slice(0, 300) ?? null,
       },
+      select: { id: true, name: true, email: true, subject: true, message: true, createdAt: true },
     });
-
-    return { status: "success", message: t.sent };
   } catch (error) {
     console.error("[contact.actions]", error);
     return { status: "error", message: t.sendFailed };
   }
+
+  /**
+   * Notification email — APRÈS l'enregistrement, et après la réponse.
+   *
+   * `after()` exécute la tâche une fois la réponse envoyée au visiteur (sur
+   * Vercel, la fonction reste active le temps nécessaire). Le visiteur voit
+   * donc « envoyé » dès que le message est en base, quel que soit l'état de
+   * Resend ; une panne d'email ne produit qu'un journal d'erreur, jamais une
+   * demande de renvoi d'un message déjà conservé.
+   */
+  after(() => notifyNewContactMessage(saved));
+
+  return { status: "success", message: t.sent };
 }

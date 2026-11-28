@@ -389,7 +389,13 @@
     "status": {
       "completed": "Terminée",
       "current": "En cours",
-      "pending": "À venir"
+      "pending": "À venir",
+      "blocked": "Bloquée"
+    },
+    "details": {
+      "startedAt": "Début",
+      "completedAt": "Fin",
+      "note": "Précision"
     },
     "stages": {
       "idea": {

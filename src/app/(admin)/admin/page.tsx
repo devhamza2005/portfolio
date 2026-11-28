@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { db } from "@/server/db";
 import { getPortfolioCounts } from "@/server/queries/stats";
+import { can } from "@/lib/auth/permissions";
 import { requireAdmin } from "@/server/guards";
 
 export const metadata = { title: "Tableau de bord" };
@@ -31,6 +32,9 @@ const TILES = [
 
 export default async function AdminDashboardPage() {
   const user = await requireAdmin();
+  // Les messages contiennent des données personnelles : un rôle sans
+  // `messages.manage` ne les reçoit pas, pas même un aperçu.
+  const canReadMessages = can(user.role, "messages.manage");
 
   const [counts, profile, recentMessages, draftProjects] = await Promise.all([
     getPortfolioCounts(),
@@ -38,12 +42,14 @@ export default async function AdminDashboardPage() {
       where: { id: "profile" },
       select: { fullName: true, cvUrl: true, avatarId: true, seoDescription: true },
     }),
-    db.contactMessage.findMany({
-      where: { isArchived: false },
-      orderBy: { createdAt: "desc" },
-      take: 4,
-      select: { id: true, name: true, subject: true, isRead: true, createdAt: true },
-    }),
+    canReadMessages
+      ? db.contactMessage.findMany({
+          where: { isArchived: false },
+          orderBy: { createdAt: "desc" },
+          take: 4,
+          select: { id: true, name: true, subject: true, isRead: true, createdAt: true },
+        })
+      : Promise.resolve([]),
     db.project.count({ where: { published: false } }),
   ]);
 
@@ -58,7 +64,10 @@ export default async function AdminDashboardPage() {
       href: "/admin/profile",
     },
     { done: counts.certifications > 0, label: "Ajouter une certification", href: "/admin/certifications" },
-  ];
+  ].filter(
+    // Les tâches du profil ne sont proposées qu'à un rôle qui peut l'éditer.
+    (item) => item.href !== "/admin/profile" || can(user.role, "profile.manage"),
+  );
   const pending = todos.filter((item) => !item.done);
 
   return (
@@ -150,12 +159,13 @@ export default async function AdminDashboardPage() {
           ) : null}
         </Card>
 
-        {/* Messages */}
-        <Card className="p-5">
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <h2 className="font-display text-base font-semibold">Messages</h2>
-            {counts.unreadMessages > 0 ? (
-              <Badge variant="brand">{counts.unreadMessages} non lu(s)</Badge>
+        {/* Messages — réservés au rôle ADMIN */}
+        {canReadMessages ? (
+          <Card className="p-5">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <h2 className="font-display text-base font-semibold">Messages</h2>
+              {counts.unreadMessages > 0 ? (
+                <Badge variant="brand">{counts.unreadMessages} non lu(s)</Badge>
             ) : null}
           </div>
 
@@ -191,6 +201,7 @@ export default async function AdminDashboardPage() {
             </ul>
           )}
         </Card>
+        ) : null}
       </div>
     </>
   );

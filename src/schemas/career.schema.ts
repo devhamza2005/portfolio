@@ -9,6 +9,7 @@ import {
   optionalUrl,
   requiredDate,
   requiredString,
+  nestedRowId,
 } from "./common";
 
 /** Expériences professionnelles, formations et certifications. */
@@ -58,7 +59,7 @@ export const experienceSchema = z
     visible: booleanField(true),
 
     highlights: z
-      .array(z.object({ text: requiredString("Le texte", 500) }))
+      .array(z.object({ id: nestedRowId(), text: requiredString("Le texte", 500) }))
       .max(20, "20 missions maximum")
       .optional()
       .default([]),

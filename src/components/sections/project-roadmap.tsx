@@ -4,7 +4,7 @@ import {
   RoadmapTimeline,
   type RoadmapMessages,
 } from "@/components/sections/roadmap-timeline";
-import { ROADMAP_PROJECTS } from "@/config/roadmap";
+import { getRoadmapProjects } from "@/server/queries/roadmap";
 import { sectionIndex } from "@/config/sections";
 import type { Locale } from "@/lib/i18n/config";
 
@@ -24,12 +24,18 @@ import type { Locale } from "@/lib/i18n/config";
  *
  * ── Enveloppe serveur ─────────────────────────────────────────────────────
  *
- * Volontairement mince : les données sont statiques et la frise est
+ * Volontairement mince : les données sont lues en base (mises en cache) et la frise est
  * interactive, donc tout le rendu vit dans le composant client. Aucune icône
  * dynamique à résoudre ici — celles de la frise sont importées nommément, donc
  * élaguées par le bundler.
  */
-export function ProjectRoadmap({ t, locale }: { t: RoadmapMessages & { label: string; title: string; intro: string }; locale: Locale }) {
+export async function ProjectRoadmap({ t, locale }: { t: RoadmapMessages & { label: string; title: string; intro: string }; locale: Locale }) {
+  // Lue en base (repli sur les données d'origine tant qu'elle est vide) :
+  // voir src/server/queries/roadmap.ts.
+  const projects = await getRoadmapProjects();
+  // Aucun projet visible : la section se masque, comme toutes les autres.
+  if (projects.length === 0) return null;
+
   return (
     <Section id="roadmap">
       <div className="container-content">
@@ -40,7 +46,7 @@ export function ProjectRoadmap({ t, locale }: { t: RoadmapMessages & { label: st
         </Reveal>
 
         <Reveal delay={0.1}>
-          <RoadmapTimeline projects={ROADMAP_PROJECTS} locale={locale} t={t} />
+          <RoadmapTimeline projects={projects} locale={locale} t={t} />
         </Reveal>
       </div>
     </Section>

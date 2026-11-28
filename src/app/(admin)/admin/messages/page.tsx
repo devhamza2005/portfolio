@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { MessageList } from "@/components/admin/message-list";
 import { PageHeader } from "@/components/admin/page-header";
 import { getMessages } from "@/server/queries/messages";
+import { requirePermission } from "@/server/guards";
 
 /**
  * Messages de contact — boîte de réception.
@@ -15,6 +16,9 @@ import { getMessages } from "@/server/queries/messages";
 export const metadata: Metadata = { title: "Messages" };
 
 export default async function AdminMessagesPage() {
+  // Données personnelles des visiteurs : réservé au rôle ADMIN (RBAC).
+  await requirePermission("messages.manage");
+
   const messages = await getMessages();
 
   const nonLus = messages.filter((message) => !message.isRead && !message.isArchived).length;

@@ -3,7 +3,15 @@
 import { updateTag } from "next/cache";
 
 import { db } from "@/server/db";
-import { UnauthorizedError, requireAdminOrThrow } from "@/server/guards";
+import { resourcePermission } from "@/lib/auth/permissions";
+import { CONTENT_REGISTRY } from "@/lib/i18n/content-registry";
+import { planNestedSync } from "@/lib/nested-sync";
+import {
+  FORBIDDEN_MESSAGE,
+  ForbiddenError,
+  UnauthorizedError,
+  requirePermissionOrThrow,
+} from "@/server/guards";
 import { getResource } from "@/resources";
 import type { NestedRelation, PrismaModelKey } from "@/resources/types";
 
@@ -15,7 +23,7 @@ import type { NestedRelation, PrismaModelKey } from "@/resources/types";
  * Une seule implémentation dessert toutes les ressources. Chaque action suit
  * systématiquement le même enchaînement (§15) :
  *
- *    requireAdminOrThrow()   ← authentification, avant toute autre chose
+ *    requirePermissionOrThrow()  ← authentification + rôle (RBAC), avant tout
  *    schema.parse(input)     ← validation Zod : rien d'invalide n'atteint la base
  *    prisma.<model>.…        ← persistance
  *    updateTag(…)            ← le site public reflète le changement aussitôt
@@ -81,6 +89,9 @@ function slugOf(record: Record<string, unknown> | null | undefined): string | nu
 }
 
 function toActionError(error: unknown): ActionResult<never> {
+  if (error instanceof ForbiddenError) {
+    return { ok: false, error: FORBIDDEN_MESSAGE };
+  }
   if (error instanceof UnauthorizedError) {
     return { ok: false, error: "Session expirée. Reconnectez-vous." };
   }
@@ -109,7 +120,7 @@ function toActionError(error: unknown): ActionResult<never> {
 /**
  * Sépare les valeurs du formulaire en deux groupes :
  *  • les champs scalaires, écrits directement sur le modèle,
- *  • les collections enfants (repeaters), recréées après l'enregistrement.
+ *  • les collections enfants (repeaters), synchronisées après l'enregistrement.
  */
 function splitNested(values: Record<string, unknown>, nested: NestedRelation[] = []) {
   const scalars: Record<string, unknown> = { ...values };
@@ -126,18 +137,73 @@ function splitNested(values: Record<string, unknown>, nested: NestedRelation[] =
   return { scalars, children };
 }
 
-/** Réécrit intégralement les collections enfants, en conservant l'ordre saisi. */
+/** Entités du registre de traductions portées par un modèle Prisma donné. */
+function translationEntitiesFor(model: string): string[] {
+  return Object.entries(CONTENT_REGISTRY)
+    .filter(([, definition]) => definition.model === model)
+    .map(([entity]) => entity);
+}
+
+/**
+ * Synchronise les collections enfants, en conservant l'ordre saisi.
+ *
+ *  • Tables de liaison N-N (`linkKey`, ex. technologies d'un projet) : sans
+ *    contenu propre ni traduction, elles sont simplement réécrites.
+ *  • Collections de contenu (fonctionnalités, défis, métriques, images,
+ *    missions, étapes) : SYNCHRONISÉES ligne à ligne (voir
+ *    `src/lib/nested-sync.ts`). Une ligne conservée garde son identifiant,
+ *    donc ses traductions EN/AR. Auparavant tout était supprimé puis recréé,
+ *    et ces traductions étaient perdues à chaque enregistrement.
+ *
+ * Les traductions d'une ligne réellement retirée sont supprimées avec elle.
+ */
 async function replaceNested(
   parentId: string,
   children: { relation: NestedRelation; rows: Record<string, unknown>[] }[],
 ) {
   for (const { relation, rows } of children) {
     const child = delegate(relation.model);
-    await child.deleteMany({ where: { [relation.foreignKey]: parentId } });
 
-    if (rows.length) {
+    if (relation.linkKey) {
+      await child.deleteMany({ where: { [relation.foreignKey]: parentId } });
+      if (rows.length) {
+        await child.createMany({
+          data: rows.map((row, order) => ({ ...row, [relation.foreignKey]: parentId, order })),
+        });
+      }
+      continue;
+    }
+
+    const existing = await child.findMany({
+      where: { [relation.foreignKey]: parentId },
+      select: { id: true },
+    });
+    const plan = planNestedSync(
+      existing.map((row) => String(row["id"])),
+      rows,
+    );
+
+    // Suppressions d'abord : une contrainte d'unicité (ex. une étape par
+    // projet de roadmap) ne peut alors pas bloquer une ligne déplacée.
+    if (plan.deleteIds.length) {
+      await child.deleteMany({ where: { id: { in: plan.deleteIds } } });
+
+      const entities = translationEntitiesFor(relation.model);
+      if (entities.length) {
+        await db.translation.deleteMany({
+          where: { entity: { in: entities }, entityId: { in: plan.deleteIds } },
+        });
+        for (const entity of entities) updateTag(`translations:${entity}`);
+      }
+    }
+
+    for (const { id, data } of plan.updates) {
+      await child.update({ where: { id }, data });
+    }
+
+    if (plan.creates.length) {
       await child.createMany({
-        data: rows.map((row, order) => ({ ...row, [relation.foreignKey]: parentId, order })),
+        data: plan.creates.map((data) => ({ ...data, [relation.foreignKey]: parentId })),
       });
     }
   }
@@ -152,7 +218,7 @@ export async function createResourceAction(
   input: unknown,
 ): Promise<ActionResult<{ id: string }>> {
   try {
-    await requireAdminOrThrow();
+    await requirePermissionOrThrow(resourcePermission(resourceKey));
 
     const resource = getResource(resourceKey);
     const parsed = resource.schema.safeParse(input);
@@ -198,7 +264,7 @@ export async function updateResourceAction(
   input: unknown,
 ): Promise<ActionResult<{ id: string }>> {
   try {
-    await requireAdminOrThrow();
+    await requirePermissionOrThrow(resourcePermission(resourceKey));
 
     const resource = getResource(resourceKey);
     const parsed = resource.schema.safeParse(input);
@@ -245,7 +311,7 @@ export async function deleteResourceAction(
   id: string,
 ): Promise<ActionResult<null>> {
   try {
-    await requireAdminOrThrow();
+    await requirePermissionOrThrow(resourcePermission(resourceKey));
 
     const resource = getResource(resourceKey);
     // Le slug est relu avant la suppression : après, il n'existe plus.
@@ -281,7 +347,7 @@ export async function toggleResourceFieldAction(
   value: boolean,
 ): Promise<ActionResult<null>> {
   try {
-    await requireAdminOrThrow();
+    await requirePermissionOrThrow(resourcePermission(resourceKey));
 
     if (!TOGGLEABLE.has(field)) {
       return { ok: false, error: `Le champ « ${field} » n'est pas modifiable ainsi.` };
@@ -309,7 +375,7 @@ export async function reorderResourceAction(
   orderedIds: string[],
 ): Promise<ActionResult<null>> {
   try {
-    await requireAdminOrThrow();
+    await requirePermissionOrThrow(resourcePermission(resourceKey));
 
     const resource = getResource(resourceKey);
     const target = delegate(resource.model);

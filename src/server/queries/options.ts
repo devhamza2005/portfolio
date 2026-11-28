@@ -52,6 +52,18 @@ async function loadOptions(key: string): Promise<RelationOption[]> {
       return rows.map((row) => ({ value: row.id, label: row.name }));
     }
 
+    case "project": {
+      const rows = await db.project.findMany({
+        orderBy: [{ order: "asc" }, { title: "asc" }],
+        select: { id: true, title: true, published: true },
+      });
+      return rows.map((row) => ({
+        value: row.id,
+        label: row.title,
+        ...(row.published ? {} : { description: "Non publié" }),
+      }));
+    }
+
     default:
       // Clé inconnue : liste vide plutôt qu'une erreur — le formulaire reste
       // utilisable, seul ce champ apparaît sans option.

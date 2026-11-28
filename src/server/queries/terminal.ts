@@ -1,7 +1,7 @@
 import "server-only";
 
 import { ARCHITECTURE_VIEWS } from "@/config/architecture";
-import { ROADMAP_PROJECTS, completionRatio } from "@/config/roadmap";
+import { completionRatio } from "@/config/roadmap";
 import { formatPeriod } from "@/lib/dates";
 import type { Locale } from "@/lib/i18n/config";
 import type { Messages } from "@/lib/i18n/dictionaries";
@@ -14,6 +14,7 @@ import {
   getSocialLinksLocalized,
 } from "@/server/queries/localized";
 import { getTechnologies } from "@/server/queries/portfolio";
+import { getRoadmapProjects } from "@/server/queries/roadmap";
 
 /**
  * Instantané des données affichées par le Developer Terminal.
@@ -33,7 +34,7 @@ import { getTechnologies } from "@/server/queries/portfolio";
  * affiche le même texte que le reste du site dans la langue courante.
  */
 export async function getTerminalData(locale: Locale, t: Messages): Promise<TerminalData> {
-  const [profile, socialLinks, skillGroups, projects, experiences, technologies] =
+  const [profile, socialLinks, skillGroups, projects, experiences, technologies, roadmapProjects] =
     await Promise.all([
       getProfileLocalized(locale),
       getSocialLinksLocalized(locale),
@@ -41,6 +42,7 @@ export async function getTerminalData(locale: Locale, t: Messages): Promise<Term
       getProjectsLocalized(locale),
       getExperiencesLocalized(locale),
       getTechnologies(),
+      getRoadmapProjects(),
     ]);
 
   const github = socialLinks.find((link) => link.platform.toLowerCase() === "github");
@@ -85,7 +87,7 @@ export async function getTerminalData(locale: Locale, t: Messages): Promise<Term
       return { id: view.id, name: views[view.id]?.name ?? view.id };
     }),
 
-    roadmapProjects: ROADMAP_PROJECTS.map((project) => ({
+    roadmapProjects: roadmapProjects.map((project) => ({
       name: project.name,
       progress: completionRatio(project),
     })),

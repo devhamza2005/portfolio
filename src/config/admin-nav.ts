@@ -6,12 +6,19 @@
  * ici automatiquement, sans modifier ce fichier.
  */
 
+import type { Permission } from "@/lib/auth/permissions";
+
 export type AdminNavItem = {
   href: string;
   label: string;
   icon: string;
   /** Clé de ressource — permet de compter les éléments dans la navigation. */
   resourceKey?: string;
+  /**
+   * Permission requise pour AFFICHER l'entrée. Simple confort : la page et
+   * ses actions vérifient elles-mêmes la permission côté serveur.
+   */
+  permission?: Permission;
 };
 
 export type AdminNavSection = {
@@ -28,9 +35,9 @@ export const ADMIN_NAV_STATIC: AdminNavSection[] = [
     title: "Réglages",
     items: [
       { href: "/admin/media", label: "Médiathèque", icon: "Images" },
-      { href: "/admin/messages", label: "Messages", icon: "Inbox" },
+      { href: "/admin/messages", label: "Messages", icon: "Inbox", permission: "messages.manage" },
       { href: "/admin/translations", label: "Traductions", icon: "Languages" },
-      { href: "/admin/profile", label: "Profil", icon: "UserRound" },
+      { href: "/admin/profile", label: "Profil", icon: "UserRound", permission: "profile.manage" },
     ],
   },
 ];

@@ -177,6 +177,7 @@ Les variables serveur sont validées par Zod au démarrage (`src/lib/env.ts`).
 | `STORAGE_PROVIDER` | prod | `cloudinary` (obligatoire en production) ou `local` |
 | `CLOUDINARY_*` | prod | Identifiants Cloudinary |
 | `UPSTASH_REDIS_REST_URL` / `_TOKEN` | recommandé en prod | Limitation de débit distribuée (§ 15). `KV_REST_API_URL` / `KV_REST_API_TOKEN` reconnus aussi |
+| `RATE_LIMIT_FAIL_CLOSED` | facultatif | `login` et/ou `contact` : refus pendant une panne d'Upstash (§ 15) |
 | `RESEND_API_KEY` / `CONTACT_FROM_EMAIL` / `CONTACT_TO_EMAIL` | facultatif | Notification email des messages (§ 14) |
 
 ---
@@ -194,8 +195,14 @@ Les variables serveur sont validées par Zod au démarrage (`src/lib/env.ts`).
 | `20260813172318_add_content_translations` | Table `translations` (contenu EN/AR) |
 | `20261128151643_add_project_roadmap` | Tables `roadmap_projects`, `roadmap_stages`, enum `RoadmapStageStatus` — **purement additive** |
 
-- Le seed est **idempotent** (upsert / création si absent) : le relancer n'écrase pas les saisies
-  faites dans le back-office (en particulier la roadmap, § 16).
+- **`npm run db:seed`** — idempotent et **non destructif par défaut** : il crée les lignes
+  absentes et laisse **intactes** les lignes existantes (contenu, ordre, collections enfants,
+  traductions). Il est donc sans risque pour le contenu édité dans `/admin`.
+  - Réécriture explicite du contenu de référence : `SEED_OVERWRITE=true npm run db:seed`.
+    Refusée sur une base distante, sauf ajout de `SEED_ALLOW_REMOTE=true`.
+  - Le bilan affiche le nombre de lignes créées, laissées intactes et réécrites.
+- **`npm run db:import-roadmap`** — n'importe **que** la roadmap (§ 16) ; simulation par
+  défaut, `-- --apply` pour écrire.
 
 ---
 
@@ -242,6 +249,9 @@ Il n'existe pas d'écran de gestion des utilisateurs : les comptes sont créés 
 - Types de champs : texte, email, URL, couleur, zone de texte, markdown, slug, nombre, date,
   interrupteur, liste, tags, icône, image, fichier, galerie, relation, répéteur.
 - Listes : recherche instantanée, bascule publié/vedette, **glisser-déposer** pour l'ordre.
+- Collections enfants (fonctionnalités, défis, métriques, images, missions, étapes) :
+  **synchronisées ligne à ligne** à l'enregistrement — une ligne conservée garde son identifiant,
+  donc ses traductions EN/AR ; seules les lignes retirées sont supprimées (avec leurs traductions).
 - Tableau de bord : compteurs, derniers messages (ADMIN), brouillons, tâches restantes.
 
 **Ajouter une entité** : modèle Prisma + migration → schéma Zod (`src/schemas`) → descripteur
@@ -295,14 +305,22 @@ Sans configuration Resend, rien n'est envoyé : comportement d'origine.
 
 | Règle | Limite | Point d'application |
 |---|---|---|
-| Connexion | 5 tentatives / 5 min / IP | `authorize()` (formulaire **et** endpoint Auth.js) |
-| Contact | 3 envois / heure / IP | `sendContactMessage` |
+| Règle | Nominal | Mode dégradé | Point d'application |
+|---|---|---|---|
+| Connexion | 5 tentatives / 5 min / IP | 3 | `authorize()` (formulaire **et** endpoint Auth.js) |
+| Contact | 3 envois / heure / IP | 2 | `sendContactMessage` |
 
 - **Upstash configuré** : compteurs partagés par toutes les instances serverless (opération
-  atomique `EVAL` Lua, expiration automatique, délai max 1,5 s).
-- **Upstash injoignable** : repli sur la mémoire locale, **journalisé** — la protection n'est
-  jamais coupée, elle se réduit à l'instance le temps de la panne.
-- **Upstash absent** : mémoire locale (par instance) ; avertissement unique en production.
+  atomique `EVAL` Lua, expiration automatique, délai max 1,5 s) — limites nominales.
+- **Upstash injoignable** : **disjoncteur de 30 s** (Upstash n'est plus interrogé, donc aucune
+  latence ajoutée), repli sur la mémoire locale en **mode dégradé** (limites réduites), une
+  alerte dans les logs par fenêtre. La protection n'est jamais coupée.
+- **Upstash absent en production** : mode dégradé **permanent** (chaque instance compte seule,
+  la limite nominale y serait N fois trop permissive) ; avertissement unique au démarrage.
+- **Upstash absent en développement** : mémoire locale, limites nominales.
+- `RATE_LIMIT_FAIL_CLOSED=login` (facultatif) : la connexion est **refusée** pendant une panne
+  d'Upstash au lieu de se replier — plus sûr, mais vous bloque aussi le temps de la panne.
+- Le magasin mémoire est plafonné (10 000 compteurs) contre la saturation par rotation d'IP.
 - Les clés sont des **HMAC-SHA256** de l'IP (secret `AUTH_SECRET`) : aucune IP n'est envoyée en clair.
 - IP lue dans `x-vercel-forwarded-for`, puis `x-forwarded-for`, puis `x-real-ip`.
 
@@ -321,8 +339,13 @@ Sans configuration Resend, rien n'est envoyé : comportement d'origine.
 - **Repli** : tant que la table est vide ou absente (migration pas encore appliquée), le site
   affiche les données d'origine de `src/config/roadmap.ts`. Le build ne peut pas échouer pour
   cette raison.
-- Reprise des données d'origine : `npm run db:seed` (crée les projets absents, ne modifie jamais
-  un projet déjà en base).
+- Reprise des données d'origine, **sans toucher au reste de la base** :
+  ```bash
+  npm run db:import-roadmap              # simulation : affiche ce qui serait créé
+  npm run db:import-roadmap -- --apply   # import réel
+  ```
+  Ne crée que les projets de roadmap absents (clé stable), ne modifie jamais un projet déjà
+  présent, n'écrit dans aucune autre table, et s'arrête si la migration n'est pas appliquée.
 
 ---
 
@@ -359,8 +382,9 @@ redirections ouvertes, et un test d'intégration de l'action de contact.
 
 1. **Base** — depuis votre machine, sur la base Neon de production, *après relecture* :
    ```bash
-   npm run db:deploy      # applique les migrations en attente (dont add_project_roadmap)
-   npm run db:seed        # facultatif : reprend la roadmap d'origine, idempotent
+   npm run db:deploy                      # migrations en attente (dont add_project_roadmap)
+   npm run db:import-roadmap              # simulation
+   npm run db:import-roadmap -- --apply   # reprise de la roadmap d'origine, rien d'autre
    ```
    Le build interroge la base pour prérendre les pages : Neon doit être joignable pendant le build.
 2. **Variables** (Production, Preview, Development) : voir § 8. En production :
@@ -380,7 +404,8 @@ redirections ouvertes, et un test d'intégration de l'action de contact.
 | `npm run db:deploy` | Applique les migrations en attente |
 | `npm run db:migrate` | Crée et applique une migration (**développement uniquement**) |
 | `npm run db:push` | Pousse le schéma sans migration — dépannage uniquement |
-| `npm run db:seed` | Amorçage idempotent |
+| `npm run db:seed` | Amorçage idempotent, création seulement (existant intact) |
+| `npm run db:import-roadmap` | Import de la roadmap seule (simulation ; `-- --apply` pour écrire) |
 | `npm run db:studio` | Prisma Studio |
 
 ---
@@ -402,9 +427,10 @@ redirections ouvertes, et un test d'intégration de l'action de contact.
 
 | Limitation | Détail |
 |---|---|
-| Traductions des sous-éléments de projet | Le moteur CRUD recrée fonctionnalités, défis, métriques et images à chaque enregistrement d'un projet : leurs traductions EN/AR (liées à l'ancien identifiant) sont alors perdues. À corriger séparément. |
-| Précisions d'étape de la roadmap | Saisies en français uniquement (non reliées à `translations`, pour la raison ci-dessus). |
-| Limitation de débit hors Vercel | Sans proxy de confiance, les en-têtes d'IP sont falsifiables. Sans Upstash, la limite est par instance. |
+| Traductions perdues avant le correctif | Les traductions EN/AR de sous-éléments perdues lors d'enregistrements antérieurs ne sont pas récupérables automatiquement (anciens identifiants). Les lignes orphelines restent dans `translations`, sans effet. |
+| Précisions d'étape de la roadmap | Saisies en français uniquement (non reliées à `translations`). |
+| Échange d'étapes de roadmap | Permuter les étapes de deux lignes en un seul enregistrement peut heurter la contrainte « une étape par projet » ; procéder en deux enregistrements. |
+| Limitation de débit hors Vercel | Sans proxy de confiance, les en-têtes d'IP sont falsifiables. Sans Upstash, la limite est par instance (réduite en production). |
 | Comptes | Pas d'écran de gestion des utilisateurs ; création par le seed. |
 | Médiathèque (EDITOR) | Le bouton « Supprimer » reste visible ; l'action est refusée côté serveur avec un message. |
 | Code Runner | Exécution simulée : résultats prédéfinis, aucun code n'est exécuté. |

@@ -75,5 +75,10 @@ export const isCloudinaryConfigured =
   env.STORAGE_PROVIDER === "cloudinary" &&
   Boolean(env.CLOUDINARY_CLOUD_NAME && env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET);
 
-/** L'envoi d'email n'est actif que si une clé Resend est fournie. */
-export const isEmailConfigured = Boolean(env.RESEND_API_KEY && env.CONTACT_TO_EMAIL);
+/**
+ * La notification email n'est active que si la clé Resend, l'expéditeur
+ * (domaine vérifié chez Resend) et le destinataire sont tous fournis.
+ */
+export const isEmailConfigured = Boolean(
+  env.RESEND_API_KEY && env.CONTACT_FROM_EMAIL && env.CONTACT_TO_EMAIL,
+);

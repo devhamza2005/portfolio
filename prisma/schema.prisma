@@ -366,11 +366,13 @@ model Project {
   /// Traductions (§26).
   i18n Json?
 
-  technologies ProjectTechnology[]
-  features     ProjectFeature[]
-  challenges   ProjectChallenge[]
-  metrics      ProjectMetric[]
-  images       ProjectImage[]
+  technologies   ProjectTechnology[]
+  features       ProjectFeature[]
+  challenges     ProjectChallenge[]
+  metrics        ProjectMetric[]
+  images         ProjectImage[]
+  /// Entrées de roadmap qui renvoient vers cette étude de cas.
+  roadmapEntries RoadmapProject[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -688,6 +690,72 @@ model StatCard {
 
   @@index([order])
   @@map("stat_cards")
+}
+
+// ───────────────────────────────────────────────────────────────────────────
+//  ROADMAP DES PROJETS — cycle de vie en dix étapes (section « Roadmap »)
+// ───────────────────────────────────────────────────────────────────────────
+//
+//  Les dix étapes (idea, spec, uml…) et leurs textes génériques restent
+//  définis dans `src/config/roadmap.ts` et les dictionnaires : ce sont des
+//  libellés d'interface, traduits en FR/EN/AR. Ces tables ne portent que ce
+//  qui est PROPRE à chaque projet : son statut par étape, une note et des
+//  dates facultatives.
+
+enum RoadmapStageStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+  BLOCKED
+}
+
+/// Un projet suivi dans la roadmap. Peut exister sans fiche `Project` :
+/// un projet pas encore publié y figure, sans lien vers une étude de cas.
+model RoadmapProject {
+  id        String   @id @default(cuid())
+  /// Identifiant stable (ex. « conventions ») — amorçage idempotent.
+  key       String   @unique
+  /// Nom affiché — jamais traduit, c'est un nom propre.
+  name      String
+  /// Étude de cas liée, facultative. Supprimer le projet ne supprime pas
+  /// l'entrée de roadmap : le lien est simplement retiré.
+  projectId String?
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  /// Noms de technologies — jamais traduits.
+  techs     String[]
+
+  stages RoadmapStage[]
+
+  visible Boolean @default(true)
+  order   Int     @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([visible, order])
+  @@index([projectId])
+  @@map("roadmap_projects")
+}
+
+/// État d'un projet à une étape du cycle de vie. Une étape sans ligne est
+/// affichée « à venir » : rien n'est jamais déduit ni inventé.
+model RoadmapStage {
+  id               String             @id @default(cuid())
+  roadmapProjectId String
+  roadmapProject   RoadmapProject     @relation(fields: [roadmapProjectId], references: [id], onDelete: Cascade)
+  /// Identifiant d'étape — l'une des dix valeurs de `ROADMAP_STAGES`,
+  /// validée par Zod à l'écriture.
+  stage            String
+  status           RoadmapStageStatus @default(NOT_STARTED)
+  /// Précision propre à ce projet (facultative, en français).
+  description      String?            @db.Text
+  startedAt        DateTime?
+  completedAt      DateTime?
+  order            Int                @default(0)
+
+  @@unique([roadmapProjectId, stage])
+  @@index([roadmapProjectId, order])
+  @@map("roadmap_stages")
 }
 
 // ───────────────────────────────────────────────────────────────────────────

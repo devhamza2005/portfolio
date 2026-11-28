@@ -389,7 +389,13 @@
     "status": {
       "completed": "مكتملة",
       "current": "قيد الإنجاز",
-      "pending": "قادمة"
+      "pending": "قادمة",
+      "blocked": "متوقفة"
+    },
+    "details": {
+      "startedAt": "البداية",
+      "completedAt": "النهاية",
+      "note": "ملاحظة"
     },
     "stages": {
       "idea": {

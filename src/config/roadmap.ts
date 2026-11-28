@@ -3,22 +3,20 @@
  *  ROADMAP DES PROJETS — modèle de données
  * ═══════════════════════════════════════════════════════════════════════════
  *
- * ── Pourquoi un fichier de configuration, et pas Prisma ───────────────────
+ * ── Où vivent les données ─────────────────────────────────────────────────
  *
- * Le modèle `Project` porte un statut GLOBAL (`COMPLETED`, `IN_PROGRESS`…),
- * pas d'avancement par étape. Représenter dix étapes par projet exigerait un
- * modèle `ProjectStage`, une migration, un descripteur de ressource et un
- * écran d'administration — soit une fonctionnalité CRUD entière, hors du
- * périmètre de cette phase.
+ * L'avancement des projets est désormais en base (`RoadmapProject` /
+ * `RoadmapStage`) et s'édite dans /admin/roadmap. Ce fichier conserve :
  *
- * Les données vivent donc ici, typées et versionnées. La forme est
- * délibérément proche de ce que serait une table :
+ *  • la définition des dix étapes et de leurs technologies (structure fixe
+ *    de la frise, traduite par les dictionnaires) ;
+ *  • `ROADMAP_PROJECTS`, les données d'ORIGINE, qui servent à :
+ *      – l'amorçage de la base (`prisma/seed-roadmap.ts`, idempotent) ;
+ *      – l'affichage de repli tant que la table est vide ou absente (base
+ *        pas encore migrée) — voir `src/server/queries/roadmap.ts`.
  *
- *     ProjectStage { projectSlug, stage, status }
- *
- * Migrer plus tard revient à créer ce modèle, à copier ce fichier dans un seed
- * et à remplacer `ROADMAP_PROJECTS` par une requête. Les composants, eux, ne
- * changeraient pas : ils ne connaissent que le type `RoadmapProject`.
+ * Une fois la roadmap en base validée, `ROADMAP_PROJECTS` peut être retiré ;
+ * il est conservé volontairement jusque-là.
  *
  * ── Ce qui est traduit, et ce qui ne l'est pas ────────────────────────────
  *
@@ -43,7 +41,19 @@ export const ROADMAP_STAGES = [
 
 export type StageId = (typeof ROADMAP_STAGES)[number];
 
-export type StageStatus = "completed" | "current" | "pending";
+/**
+ * `blocked` n'apparaît que pour une étape marquée « Bloquée » dans le
+ * back-office : aucune donnée d'origine ne l'utilise.
+ */
+export type StageStatus = "completed" | "current" | "pending" | "blocked";
+
+/** Précisions facultatives d'une étape, saisies dans le back-office. */
+export type StageDetail = {
+  note: string | null;
+  /** Dates ISO (AAAA-MM-JJ) — sérialisables vers le composant client. */
+  startedAt: string | null;
+  completedAt: string | null;
+};
 
 /**
  * Technologies associées à chaque étape.
@@ -89,6 +99,8 @@ export type RoadmapProject = {
    * ici, en une ligne.
    */
   stages: Record<StageId, StageStatus>;
+  /** Précisions par étape — absentes pour les données d'origine. */
+  details?: Partial<Record<StageId, StageDetail>>;
 };
 
 /** Raccourci : les dix étapes au même état. */

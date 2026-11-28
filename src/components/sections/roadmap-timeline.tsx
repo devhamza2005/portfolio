@@ -9,10 +9,11 @@ import {
   STAGE_TECHS,
   completionRatio,
   type RoadmapProject,
+  type StageDetail as StageDetailData,
   type StageId,
   type StageStatus,
 } from "@/config/roadmap";
-import { localizedPath, type Locale } from "@/lib/i18n/config";
+import { INTL_LOCALES, localizedPath, type Locale } from "@/lib/i18n/config";
 import { interpolate } from "@/lib/i18n/format";
 import { cn } from "@/lib/utils";
 
@@ -53,6 +54,8 @@ export type RoadmapMessages = {
   hint: string;
   close: string;
   status: Record<StageStatus, string>;
+  /** Libellés des précisions facultatives saisies dans le back-office. */
+  details: { startedAt: string; completedAt: string; note: string };
   statusLabel: string;
   technologies: string;
   deliverables: string;
@@ -66,17 +69,20 @@ const STATUS_DOT: Record<StageStatus, string> = {
   completed: "border-brand bg-brand text-brand-contrast",
   current: "border-brand bg-brand-soft text-brand",
   pending: "border-border-strong bg-surface text-subtle",
+  blocked: "border-danger/60 bg-surface text-danger",
 };
 
 const STATUS_BADGE: Record<StageStatus, string> = {
   completed: "border-brand/25 bg-brand-soft text-brand",
   current: "border-ember/25 bg-ember-soft text-ember",
   pending: "border-border text-subtle",
+  blocked: "border-danger/30 bg-danger/10 text-danger",
 };
 
 function StatusIcon({ status }: { status: StageStatus }) {
   if (status === "completed") return <Check className="size-3.5" strokeWidth={3} />;
   if (status === "current") return <Dot className="size-6" strokeWidth={6} />;
+  if (status === "blocked") return <X className="size-3" strokeWidth={3} />;
   return <Circle className="size-2" strokeWidth={4} />;
 }
 
@@ -253,6 +259,8 @@ export function RoadmapTimeline({
           stage={stageId}
           index={ROADMAP_STAGES.indexOf(stageId)}
           status={project.stages[stageId]}
+          detail={project.details?.[stageId]}
+          locale={locale}
           messages={t.stages[stageId]}
           t={t}
           onClose={() => setStageId(null)}
@@ -262,10 +270,22 @@ export function RoadmapTimeline({
   );
 }
 
+/** Date saisie au back-office (AAAA-MM-JJ), lue dans la langue de la page. */
+function formatStageDate(iso: string, locale: Locale): string {
+  const date = new Date(`${iso}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return iso;
+  return new Intl.DateTimeFormat(INTL_LOCALES[locale], {
+    dateStyle: "medium",
+    timeZone: "UTC",
+  }).format(date);
+}
+
 function StageDetail({
   stage,
   index,
   status,
+  detail,
+  locale,
   messages,
   t,
   onClose,
@@ -273,6 +293,8 @@ function StageDetail({
   stage: StageId;
   index: number;
   status: StageStatus;
+  detail: StageDetailData | undefined;
+  locale: Locale;
   messages: StageMessages | undefined;
   t: RoadmapMessages;
   onClose: () => void;
@@ -297,6 +319,22 @@ function StageDetail({
           </p>
           <h4 className="font-display text-base font-semibold">{messages?.name ?? stage}</h4>
           <p className="text-muted mt-1.5 text-sm leading-relaxed">{messages?.description}</p>
+          {detail?.note ? (
+            <p className="text-muted mt-2 text-sm leading-relaxed">
+              <span className="text-foreground font-medium">{t.details.note} — </span>
+              {detail.note}
+            </p>
+          ) : null}
+          {detail?.startedAt || detail?.completedAt ? (
+            <p className="text-subtle mt-2 font-mono text-xs tabular-nums">
+              {[
+                detail.startedAt ? `${t.details.startedAt} : ${formatStageDate(detail.startedAt, locale)}` : null,
+                detail.completedAt ? `${t.details.completedAt} : ${formatStageDate(detail.completedAt, locale)}` : null,
+              ]
+                .filter(Boolean)
+                .join("  ·  ")}
+            </p>
+          ) : null}
         </div>
 
         <button

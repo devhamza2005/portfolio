@@ -36,6 +36,7 @@ import {
   servicesData,
   statCardsData,
 } from "./seed-content";
+import { seedRoadmap } from "./seed-roadmap";
 
 const connectionString = process.env["DIRECT_DATABASE_URL"] || process.env["DATABASE_URL"];
 
@@ -389,6 +390,7 @@ async function main() {
   await seedSkills();
   await seedProfile();
   await seedProjects();
+  await seedRoadmap(db, step);
   await seedExperiences();
   await seedEducation();
   await seedAchievements();

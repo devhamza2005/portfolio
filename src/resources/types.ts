@@ -171,6 +171,8 @@ export type PrismaModelKey =
   | "projectMetric"
   | "projectImage"
   | "projectTechnology"
+  | "roadmapProject"
+  | "roadmapStage"
   | "experience"
   | "experienceHighlight"
   | "experienceTechnology"

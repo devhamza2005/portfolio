@@ -6,6 +6,7 @@ import {
 import { messageResource } from "./message.resource";
 import { profileResource } from "./profile.resource";
 import { projectResource } from "./project.resource";
+import { roadmapResource } from "./roadmap.resource";
 import {
   achievementResource,
   categoryResource,
@@ -39,6 +40,7 @@ import type { ResourceDef } from "./types";
 
 const RESOURCES: ResourceDef[] = [
   projectResource,
+  roadmapResource,
   experienceResource,
   educationResource,
   certificationResource,

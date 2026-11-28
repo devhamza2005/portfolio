@@ -5,11 +5,17 @@
  *
  *  Lancement :  npm run db:seed
  *
- *  Le script est IDEMPOTENT : il peut être relancé sans risque. Il utilise
- *  `upsert` sur des clés stables (slug, nom, plateforme…), donc les
- *  modifications faites depuis /admin sur des éléments existants sont
- *  écrasées uniquement pour les champs gérés ici — aucune ligne n'est
- *  supprimée, et le contenu ajouté depuis le back-office n'est jamais touché.
+ *  Le script est IDEMPOTENT et, par défaut, NON DESTRUCTIF :
+ *    • une ligne absente est créée ;
+ *    • une ligne déjà présente est LAISSÉE INTACTE — y compris ses
+ *      collections enfants, son ordre et les traductions qui s'y rattachent.
+ *      Les modifications faites depuis /admin ne sont jamais écrasées.
+ *
+ *  Réécriture explicite (contenu de référence imposé aux lignes existantes) :
+ *    SEED_OVERWRITE=true npm run db:seed
+ *  Refusée sur une base distante sans SEED_ALLOW_REMOTE=true en plus.
+ *
+ *  Pour ne reprendre QUE la roadmap : npm run db:import-roadmap.
  */
 
 import "dotenv/config";
@@ -50,6 +56,34 @@ const db = new PrismaClient({
   adapter: new PrismaPg({ connectionString, max: 2, connectionTimeoutMillis: 20_000 }),
 });
 
+/**
+ * Mode d'écriture. Par défaut : création seulement. La réécriture des lignes
+ * existantes exige SEED_OVERWRITE=true (ou --overwrite), et sur une base qui
+ * n'est pas locale, une seconde confirmation SEED_ALLOW_REMOTE=true.
+ */
+const OVERWRITE = process.env["SEED_OVERWRITE"] === "true" || process.argv.includes("--overwrite");
+const ALLOW_REMOTE = process.env["SEED_ALLOW_REMOTE"] === "true";
+
+function databaseHost(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return "inconnu";
+  }
+}
+
+const DB_HOST = databaseHost(connectionString);
+const IS_LOCAL_DB = ["localhost", "127.0.0.1", "[::1]", "::1"].includes(DB_HOST);
+
+if (OVERWRITE && !IS_LOCAL_DB && !ALLOW_REMOTE) {
+  throw new Error(
+    `SEED_OVERWRITE refusé sur une base distante (${DB_HOST}) : il réécrirait le contenu ` +
+      "édité depuis /admin. Ajoutez SEED_ALLOW_REMOTE=true si c'est vraiment voulu.",
+  );
+}
+
+const tally = { created: 0, kept: 0, overwritten: 0 };
+
 /** Paramètres Argon2id conformes aux recommandations OWASP. */
 const ARGON2_OPTIONS = { memoryCost: 19_456, timeCost: 2, parallelism: 1 } as const;
 
@@ -87,21 +121,56 @@ async function seedAdminUser() {
   step(`Compte administrateur créé : ${email}`);
 }
 
+/**
+ * Écrit une ligne selon le mode d'amorçage.
+ *
+ *  • absente           → créée ;
+ *  • présente (défaut) → LAISSÉE INTACTE — c'est le back-office qui fait foi ;
+ *  • présente + SEED_OVERWRITE=true → réécrite avec le contenu de référence.
+ */
+async function ensure<T>(
+  find: () => Promise<T | null>,
+  create: () => Promise<T>,
+  overwrite: (existing: T) => Promise<T>,
+): Promise<{ status: "created" | "kept" | "overwritten"; record: T }> {
+  const existing = await find();
+  if (!existing) {
+    tally.created += 1;
+    return { status: "created", record: await create() };
+  }
+  if (OVERWRITE) {
+    tally.overwritten += 1;
+    return { status: "overwritten", record: await overwrite(existing) };
+  }
+  tally.kept += 1;
+  return { status: "kept", record: existing };
+}
+
 async function seedCategories() {
   for (const [index, category] of techCategoriesData.entries()) {
-    await db.category.upsert({
-      where: { kind_slug: { kind: "TECH", slug: category.slug } },
-      update: { name: category.name, iconKey: category.iconKey, color: category.color, order: index },
-      create: { kind: "TECH", ...category, order: index },
-    });
+    const where = { kind_slug: { kind: "TECH" as const, slug: category.slug } };
+    await ensure(
+      () => db.category.findUnique({ where }),
+      () => db.category.create({ data: { kind: "TECH", ...category, order: index } }),
+      () =>
+        db.category.update({
+          where,
+          data: { name: category.name, iconKey: category.iconKey, color: category.color, order: index },
+        }),
+    );
   }
 
   for (const [index, category] of projectCategoriesData.entries()) {
-    await db.category.upsert({
-      where: { kind_slug: { kind: "PROJECT", slug: category.slug } },
-      update: { name: category.name, iconKey: category.iconKey, order: index },
-      create: { kind: "PROJECT", ...category, order: index },
-    });
+    const where = { kind_slug: { kind: "PROJECT" as const, slug: category.slug } };
+    await ensure(
+      () => db.category.findUnique({ where }),
+      () => db.category.create({ data: { kind: "PROJECT", ...category, order: index } }),
+      () =>
+        db.category.update({
+          where,
+          data: { name: category.name, iconKey: category.iconKey, order: index },
+        }),
+    );
   }
 
   step(`${techCategoriesData.length} catégories tech + ${projectCategoriesData.length} catégories projet`);
@@ -126,11 +195,11 @@ async function seedTechnologies() {
       order: index,
     };
 
-    await db.technology.upsert({
-      where: { slug: tech.slug },
-      update: payload,
-      create: { slug: tech.slug, ...payload },
-    });
+    await ensure(
+      () => db.technology.findUnique({ where: { slug: tech.slug } }),
+      () => db.technology.create({ data: { slug: tech.slug, ...payload } }),
+      () => db.technology.update({ where: { slug: tech.slug }, data: payload }),
+    );
   }
 
   step(`${technologiesData.length} technologies`);
@@ -156,13 +225,11 @@ async function seedSkills() {
 
     // `name` n'est pas unique en base (deux compétences homonymes de catégories
     // différentes restent possibles) : on cherche donc la ligne existante.
-    const existing = await db.skill.findFirst({ where: { name: skill.name } });
-
-    if (existing) {
-      await db.skill.update({ where: { id: existing.id }, data: payload });
-    } else {
-      await db.skill.create({ data: { name: skill.name, ...payload } });
-    }
+    await ensure(
+      () => db.skill.findFirst({ where: { name: skill.name } }),
+      () => db.skill.create({ data: { name: skill.name, ...payload } }),
+      (existing) => db.skill.update({ where: { id: existing.id }, data: payload }),
+    );
   }
 
   step(`${skillsData.length} compétences`);
@@ -171,11 +238,11 @@ async function seedSkills() {
 async function seedProfile() {
   const { availability, ...rest } = profileData;
 
-  await db.profile.upsert({
-    where: { id: "profile" },
-    update: { ...rest, availability },
-    create: { id: "profile", ...rest, availability },
-  });
+  await ensure(
+    () => db.profile.findUnique({ where: { id: "profile" } }),
+    () => db.profile.create({ data: { id: "profile", ...rest, availability } }),
+    () => db.profile.update({ where: { id: "profile" }, data: { ...rest, availability } }),
+  );
 
   for (const [index, link] of socialLinksData.entries()) {
     const payload = {
@@ -186,29 +253,27 @@ async function seedProfile() {
       visible: link.visible ?? true,
       order: index,
     };
-    await db.socialLink.upsert({
-      where: { platform: link.platform },
-      update: payload,
-      create: { platform: link.platform, ...payload },
-    });
+    await ensure(
+      () => db.socialLink.findUnique({ where: { platform: link.platform } }),
+      () => db.socialLink.create({ data: { platform: link.platform, ...payload } }),
+      () => db.socialLink.update({ where: { platform: link.platform }, data: payload }),
+    );
   }
 
   for (const [index, quality] of qualitiesData.entries()) {
-    const existing = await db.quality.findFirst({ where: { label: quality.label } });
-    if (existing) {
-      await db.quality.update({ where: { id: existing.id }, data: { ...quality, order: index } });
-    } else {
-      await db.quality.create({ data: { ...quality, order: index } });
-    }
+    await ensure(
+      () => db.quality.findFirst({ where: { label: quality.label } }),
+      () => db.quality.create({ data: { ...quality, order: index } }),
+      (existing) => db.quality.update({ where: { id: existing.id }, data: { ...quality, order: index } }),
+    );
   }
 
   for (const [index, language] of languagesData.entries()) {
-    const existing = await db.language.findFirst({ where: { name: language.name } });
-    if (existing) {
-      await db.language.update({ where: { id: existing.id }, data: { order: index } });
-    } else {
-      await db.language.create({ data: { ...language, order: index } });
-    }
+    await ensure(
+      () => db.language.findFirst({ where: { name: language.name } }),
+      () => db.language.create({ data: { ...language, order: index } }),
+      (existing) => db.language.update({ where: { id: existing.id }, data: { order: index } }),
+    );
   }
 
   step("Profil, liens sociaux, qualités et langues");
@@ -240,14 +305,18 @@ async function seedProjects() {
       published: true,
     };
 
-    const saved = await db.project.upsert({
-      where: { slug },
-      update: payload,
-      create: { slug, ...payload },
-    });
+    const { status, record: saved } = await ensure(
+      () => db.project.findUnique({ where: { slug } }),
+      () => db.project.create({ data: { slug, ...payload } }),
+      () => db.project.update({ where: { slug }, data: payload }),
+    );
 
-    // Les collections enfants sont remplacées intégralement : c'est le seul
-    // moyen de garantir que l'ordre et le contenu correspondent à la source.
+    // Projet existant laissé intact : ses collections enfants (et donc les
+    // traductions EN/AR qui y sont rattachées) ne sont pas touchées.
+    if (status === "kept") continue;
+
+    // Création, ou réécriture explicitement demandée : les collections enfants
+    // sont remplacées pour correspondre exactement à la source.
     await db.projectTechnology.deleteMany({ where: { projectId: saved.id } });
     await db.projectFeature.deleteMany({ where: { projectId: saved.id } });
     await db.projectChallenge.deleteMany({ where: { projectId: saved.id } });
@@ -295,10 +364,14 @@ async function seedExperiences() {
       order: index,
     };
 
-    const existing = await db.experience.findFirst({ where: { company, role } });
-    const saved = existing
-      ? await db.experience.update({ where: { id: existing.id }, data: payload })
-      : await db.experience.create({ data: { company, ...payload } });
+    const { status, record: saved } = await ensure(
+      () => db.experience.findFirst({ where: { company, role } }),
+      () => db.experience.create({ data: { company, ...payload } }),
+      (existing) => db.experience.update({ where: { id: existing.id }, data: payload }),
+    );
+
+    // Expérience existante laissée intacte, missions et traductions comprises.
+    if (status === "kept") continue;
 
     await db.experienceHighlight.deleteMany({ where: { experienceId: saved.id } });
     await db.experienceTechnology.deleteMany({ where: { experienceId: saved.id } });
@@ -329,12 +402,11 @@ async function seedEducation() {
       order: index,
     };
 
-    const existing = await db.education.findFirst({ where: { school, degree } });
-    if (existing) {
-      await db.education.update({ where: { id: existing.id }, data: payload });
-    } else {
-      await db.education.create({ data: { school, ...payload } });
-    }
+    await ensure(
+      () => db.education.findFirst({ where: { school, degree } }),
+      () => db.education.create({ data: { school, ...payload } }),
+      (existing) => db.education.update({ where: { id: existing.id }, data: payload }),
+    );
   }
 
   step(`${educationData.length} formations`);
@@ -342,12 +414,12 @@ async function seedEducation() {
 
 async function seedAchievements() {
   for (const [index, achievement] of achievementsData.entries()) {
-    const existing = await db.achievement.findFirst({ where: { title: achievement.title } });
-    if (existing) {
-      await db.achievement.update({ where: { id: existing.id }, data: { ...achievement, order: index } });
-    } else {
-      await db.achievement.create({ data: { ...achievement, order: index } });
-    }
+    await ensure(
+      () => db.achievement.findFirst({ where: { title: achievement.title } }),
+      () => db.achievement.create({ data: { ...achievement, order: index } }),
+      (existing) =>
+        db.achievement.update({ where: { id: existing.id }, data: { ...achievement, order: index } }),
+    );
   }
 
   step(`${achievementsData.length} réalisations`);
@@ -355,12 +427,11 @@ async function seedAchievements() {
 
 async function seedServices() {
   for (const [index, service] of servicesData.entries()) {
-    const existing = await db.service.findFirst({ where: { title: service.title } });
-    if (existing) {
-      await db.service.update({ where: { id: existing.id }, data: { ...service, order: index } });
-    } else {
-      await db.service.create({ data: { ...service, order: index } });
-    }
+    await ensure(
+      () => db.service.findFirst({ where: { title: service.title } }),
+      () => db.service.create({ data: { ...service, order: index } }),
+      (existing) => db.service.update({ where: { id: existing.id }, data: { ...service, order: index } }),
+    );
   }
 
   step(`${servicesData.length} services`);
@@ -368,12 +439,11 @@ async function seedServices() {
 
 async function seedStatCards() {
   for (const [index, stat] of statCardsData.entries()) {
-    const existing = await db.statCard.findFirst({ where: { source: stat.source } });
-    if (existing) {
-      await db.statCard.update({ where: { id: existing.id }, data: { ...stat, order: index } });
-    } else {
-      await db.statCard.create({ data: { ...stat, order: index } });
-    }
+    await ensure(
+      () => db.statCard.findFirst({ where: { source: stat.source } }),
+      () => db.statCard.create({ data: { ...stat, order: index } }),
+      (existing) => db.statCard.update({ where: { id: existing.id }, data: { ...stat, order: index } }),
+    );
   }
 
   step(`${statCardsData.length} cartes statistiques`);
@@ -383,6 +453,11 @@ async function seedStatCards() {
 
 async function main() {
   console.log("\n🌱 Amorçage du portfolio de Hamza Fanoune\n");
+  console.log(
+    `  Base : ${DB_HOST} · mode : ${
+      OVERWRITE ? "RÉÉCRITURE des lignes existantes" : "création seulement (existant intact)"
+    }\n`,
+  );
 
   await seedAdminUser();
   await seedCategories();
@@ -397,6 +472,9 @@ async function main() {
   await seedServices();
   await seedStatCards();
 
+  console.log(
+    `\n  Lignes créées : ${tally.created} · laissées intactes : ${tally.kept} · réécrites : ${tally.overwritten}`,
+  );
   console.log("\n✅ Base amorcée. Tout le contenu est désormais éditable depuis /admin.\n");
 }
 

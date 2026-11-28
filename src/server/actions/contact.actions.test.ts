@@ -28,7 +28,7 @@ vi.mock("next/server", () => ({
 vi.mock("@/server/db", () => ({ db: { contactMessage: { create: mocks.create } } }));
 vi.mock("@/server/notifications", () => ({ notifyNewContactMessage: mocks.notify }));
 vi.mock("@/lib/env", () => ({
-  env: { AUTH_SECRET: "test-secret-at-least-16-chars", NODE_ENV: "test" },
+  env: { AUTH_SECRET: "test-secret-at-least-16-chars", NODE_ENV: "test", RATE_LIMIT_FAIL_CLOSED: [] },
 }));
 
 const { sendContactMessage } = await import("@/server/actions/contact.actions");

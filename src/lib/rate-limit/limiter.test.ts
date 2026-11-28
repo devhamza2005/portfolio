@@ -210,10 +210,12 @@ describe("limiteur — indisponibilité du stockage", () => {
     const results = [];
     for (let i = 0; i < 6; i++) results.push(await limiter.consume(LOGIN, "ip"));
 
+    // Sans `degradedLimit`, la limite nominale (5) s'applique.
     expect(results.slice(0, 5).every((r) => r.success && r.degraded)).toBe(true);
     // La protection n'est PAS désactivée par la panne.
     expect(results[5]).toMatchObject({ success: false, degraded: true });
-    expect(onStoreError).toHaveBeenCalledTimes(6);
+    // Disjoncteur : une seule alerte, pas une par requête.
+    expect(onStoreError).toHaveBeenCalledTimes(1);
     expect(onStoreError).toHaveBeenCalledWith(expect.any(Error), "upstash");
   });
 
@@ -229,5 +231,115 @@ describe("limiteur — indisponibilité du stockage", () => {
     expect(fallback.size).toBe(1);
     await expect(limiter.reset(LOGIN, "ip")).resolves.toBeUndefined();
     expect(fallback.size).toBe(0);
+  });
+});
+
+describe("limiteur — repli sécurisé en production", () => {
+  const STRICT_LOGIN: RateLimitPolicy = { name: "login", limit: 5, windowSeconds: 300, degradedLimit: 3 };
+
+  function brokenStore() {
+    const increment = vi.fn(() => Promise.reject(new Error("Upstash injoignable (TimeoutError).")));
+    const store: RateLimitStore = { name: "upstash", increment, reset: () => Promise.resolve() };
+    return { store, increment };
+  }
+
+  it("applique la limite DÉGRADÉE (plus stricte) pendant une panne", async () => {
+    const { store } = brokenStore();
+    const limiter = createRateLimiter({ store, fallback: new MemoryRateLimitStore(), secret: SECRET, onStoreError: () => {} });
+    const ok = [];
+    for (let i = 0; i < 4; i++) ok.push((await limiter.consume(STRICT_LOGIN, "ip")).success);
+    expect(ok).toEqual([true, true, true, false]);
+  });
+
+  it("applique la limite nominale quand le stockage répond", async () => {
+    const limiter = createRateLimiter({ store: new MemoryRateLimitStore(), secret: SECRET });
+    const ok = [];
+    for (let i = 0; i < 6; i++) ok.push((await limiter.consume(STRICT_LOGIN, "ip")).success);
+    expect(ok).toEqual([true, true, true, true, true, false]);
+  });
+
+  it("mémoire seule en production (`primaryDegraded`) : limite dégradée en permanence", async () => {
+    const limiter = createRateLimiter({ store: new MemoryRateLimitStore(), secret: SECRET, primaryDegraded: true });
+    const results = [];
+    for (let i = 0; i < 4; i++) results.push(await limiter.consume(STRICT_LOGIN, "ip"));
+    expect(results.map((r) => r.success)).toEqual([true, true, true, false]);
+    expect(results.every((r) => r.degraded)).toBe(true);
+  });
+
+  it("disjoncteur : le stockage en panne n'est plus interrogé pendant la fenêtre, puis l'est à nouveau", async () => {
+    const time = clock();
+    const { store, increment } = brokenStore();
+    const onStoreError = vi.fn();
+    const limiter = createRateLimiter({
+      store,
+      fallback: new MemoryRateLimitStore(time.now),
+      secret: SECRET,
+      onStoreError,
+      breakerMs: 30_000,
+      now: time.now,
+    });
+
+    await limiter.consume(STRICT_LOGIN, "a");
+    await limiter.consume(STRICT_LOGIN, "b");
+    await limiter.consume(STRICT_LOGIN, "c");
+    expect(increment).toHaveBeenCalledTimes(1); // aucun délai d'attente ajouté ensuite
+
+    time.advance(30_001);
+    await limiter.consume(STRICT_LOGIN, "d");
+    expect(increment).toHaveBeenCalledTimes(2);
+    expect(onStoreError).toHaveBeenCalledTimes(2);
+  });
+
+  it("le stockage revenu, la limite nominale et le partage reprennent", async () => {
+    const time = clock();
+    let down = true;
+    const healthy = new MemoryRateLimitStore(time.now);
+    const store: RateLimitStore = {
+      name: "upstash",
+      increment: (key, ms) => (down ? Promise.reject(new Error("down")) : healthy.increment(key, ms)),
+      reset: (key) => healthy.reset(key),
+    };
+    const limiter = createRateLimiter({
+      store,
+      fallback: new MemoryRateLimitStore(time.now),
+      secret: SECRET,
+      onStoreError: () => {},
+      now: time.now,
+    });
+
+    expect((await limiter.consume(STRICT_LOGIN, "ip")).degraded).toBe(true);
+    down = false;
+    time.advance(30_001);
+    expect((await limiter.consume(STRICT_LOGIN, "ip")).degraded).toBe(false);
+  });
+
+  it("politique fermée (`failClosed`) : refus net pendant la panne, sans repli", async () => {
+    const { store } = brokenStore();
+    const fallback = new MemoryRateLimitStore();
+    const limiter = createRateLimiter({
+      store,
+      fallback,
+      secret: SECRET,
+      onStoreError: () => {},
+      failClosed: (policy) => policy.name === "login",
+    });
+
+    const login = await limiter.consume(STRICT_LOGIN, "ip");
+    expect(login).toMatchObject({ success: false, remaining: 0, degraded: true });
+    expect(login.retryAfter).toBeGreaterThan(0);
+    // Les autres politiques continuent de se replier.
+    expect((await limiter.consume({ name: "contact", limit: 3, windowSeconds: 3600 }, "ip")).success).toBe(true);
+  });
+});
+
+describe("MemoryRateLimitStore — plafond mémoire", () => {
+  it("évince les plus anciens compteurs au-delà du plafond", async () => {
+    const store = new MemoryRateLimitStore(Date.now, 500, 100);
+    for (let i = 0; i < 250; i++) await store.increment(`k${i}`, 60_000);
+    expect(store.size).toBe(100);
+    // Les clés récentes sont conservées et continuent de compter.
+    expect((await store.increment("k249", 60_000)).count).toBe(2);
+    // Une clé ancienne a été évincée : elle repart de 1.
+    expect((await store.increment("k0", 60_000)).count).toBe(1);
   });
 });

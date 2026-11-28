@@ -23,6 +23,11 @@ export type RateLimitPolicy = {
   readonly name: string;
   readonly limit: number;
   readonly windowSeconds: number;
+  /**
+   * Limite appliquée en mode DÉGRADÉ (compteurs non partagés entre
+   * instances). Plus stricte que `limit`. Absente : `limit` s'applique.
+   */
+  readonly degradedLimit?: number;
 };
 
 export type RateLimitResult = {

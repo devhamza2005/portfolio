@@ -44,6 +44,24 @@ const serverEnvSchema = z.object({
   UPSTASH_REDIS_REST_TOKEN: z.string().optional(),
   KV_REST_API_URL: z.union([z.literal(""), z.string().url()]).optional(),
   KV_REST_API_TOKEN: z.string().optional(),
+  /**
+   * Politiques qui REFUSENT pendant une panne du stockage distribué, au lieu
+   * de se replier sur la mémoire locale. Liste séparée par des virgules :
+   * « login », « contact ». Vide par défaut.
+   */
+  RATE_LIMIT_FAIL_CLOSED: z
+    .string()
+    .optional()
+    .transform((value) =>
+      (value ?? "")
+        .split(",")
+        .map((item) => item.trim().toLowerCase())
+        .filter(Boolean),
+    )
+    .refine(
+      (items) => items.every((item) => item === "login" || item === "contact"),
+      "Valeurs acceptées : login, contact",
+    ),
 
   RESEND_API_KEY: z.string().optional(),
   CONTACT_FROM_EMAIL: z.string().optional(),

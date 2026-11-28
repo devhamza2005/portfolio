@@ -4,8 +4,11 @@ import { verify } from "@node-rs/argon2";
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 
-import { db } from "@/server/db";
+import { getClientIp } from "@/lib/rate-limit/client-ip";
 import { loginSchema } from "@/schemas/auth.schema";
+import { RateLimitedSignin } from "@/server/auth-errors";
+import { db } from "@/server/db";
+import { consumeRateLimit, LOGIN_POLICY, resetRateLimit } from "@/server/rate-limit";
 
 /**
  * Authentification du back-office (§15).
@@ -32,9 +35,20 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     Credentials({
       credentials: { email: {}, password: {} },
 
-      async authorize(rawCredentials) {
+      async authorize(rawCredentials, request) {
         const parsed = loginSchema.safeParse(rawCredentials);
         if (!parsed.success) return null;
+
+        /**
+         * Limitation de débit — ICI, et non dans la Server Action : c'est le
+         * seul point par lequel passent toutes les tentatives, y compris
+         * celles envoyées directement à `/api/auth/callback/credentials`.
+         * Comptée AVANT la vérification Argon2 : un attaquant bloqué ne
+         * consomme plus de temps de calcul.
+         */
+        const clientIp = getClientIp(request.headers);
+        const limit = await consumeRateLimit(LOGIN_POLICY, clientIp);
+        if (!limit.success) throw new RateLimitedSignin(limit.retryAfter);
 
         const { email, password } = parsed.data;
         const user = await db.user.findUnique({ where: { email } });
@@ -50,6 +64,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         if (!isValid) return null;
 
         await db.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+        await resetRateLimit(LOGIN_POLICY, clientIp);
 
         return { id: user.id, email: user.email, name: user.name, role: user.role };
       },

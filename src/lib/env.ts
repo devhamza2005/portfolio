@@ -34,6 +34,17 @@ const serverEnvSchema = z.object({
   CLOUDINARY_FOLDER: z.string().default("portfolio-hamza"),
 
   // Email
+  /**
+   * Limitation de débit distribuée (Upstash Redis, API REST). Facultatif :
+   * absent, le limiteur reste en mémoire (une instance). Les noms `KV_REST_*`
+   * sont ceux posés par l'intégration Upstash de la Marketplace Vercel.
+   * Une chaîne vide équivaut à « non configuré ».
+   */
+  UPSTASH_REDIS_REST_URL: z.union([z.literal(""), z.string().url()]).optional(),
+  UPSTASH_REDIS_REST_TOKEN: z.string().optional(),
+  KV_REST_API_URL: z.union([z.literal(""), z.string().url()]).optional(),
+  KV_REST_API_TOKEN: z.string().optional(),
+
   RESEND_API_KEY: z.string().optional(),
   CONTACT_FROM_EMAIL: z.string().optional(),
   CONTACT_TO_EMAIL: z.string().optional(),

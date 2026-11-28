@@ -5,9 +5,10 @@ import { headers } from "next/headers";
 
 import { DEFAULT_LOCALE, isLocale, type Locale } from "@/lib/i18n/config";
 import { getDictionary } from "@/lib/i18n/dictionaries";
-import { hit } from "@/lib/rate-limit";
+import { getClientIp } from "@/lib/rate-limit/client-ip";
 import { makeContactSchema } from "@/schemas/contact.schema";
 import { db } from "@/server/db";
+import { CONTACT_POLICY, consumeRateLimit } from "@/server/rate-limit";
 
 export type ContactState = {
   status: "idle" | "success" | "error";
@@ -83,11 +84,11 @@ export async function sendContactMessage(
   }
 
   const headerList = await headers();
-  const forwarded = headerList.get("x-forwarded-for")?.split(",")[0]?.trim();
-  const ip = forwarded || headerList.get("x-real-ip") || "unknown";
+  const ip = getClientIp(headerList);
+  // Empreinte conservée en base avec le message — calcul inchangé.
   const ipHash = createHash("sha256").update(ip).digest("hex").slice(0, 32);
 
-  const limit = hit(`contact:${ipHash}`, 3, 3600);
+  const limit = await consumeRateLimit(CONTACT_POLICY, ip);
   if (!limit.success) {
     return { status: "error", message: t.rateLimited };
   }

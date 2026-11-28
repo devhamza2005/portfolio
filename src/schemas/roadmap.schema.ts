@@ -10,6 +10,7 @@ import {
   requiredString,
   slugField,
   stringListField,
+  nestedRowId,
 } from "./common";
 
 /** Roadmap des projets — un projet suivi et son avancement par étape. */
@@ -37,6 +38,7 @@ export const ROADMAP_STAGE_OPTIONS = [
 
 const stageSchema = z
   .object({
+    id: nestedRowId(),
     stage: z.enum(ROADMAP_STAGES, { error: "Étape inconnue" }),
     status: z
       .enum(["NOT_STARTED", "IN_PROGRESS", "COMPLETED", "BLOCKED"])

@@ -133,7 +133,10 @@ function recordToFormValues(
           .filter((item): item is string => typeof item === "string");
       } else if (field.type === "repeater") {
         values[field.name] = rows.map((row) => {
-          const item: Record<string, unknown> = {};
+          // L'identifiant fait l'aller-retour par le formulaire : c'est lui qui
+          // permet de mettre la ligne à jour au lieu de la recréer, et donc de
+          // conserver ses traductions EN/AR (voir src/lib/nested-sync.ts).
+          const item: Record<string, unknown> = typeof row["id"] === "string" ? { id: row["id"] } : {};
           for (const child of field.fields) {
             item[child.name] = scalarToFormValue(child, row[child.name]);
             collectPreview(child, row, previews);

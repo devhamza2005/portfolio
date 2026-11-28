@@ -10,6 +10,7 @@ import {
   optionalUrl,
   requiredString,
   slugField,
+  nestedRowId,
 } from "./common";
 
 /**
@@ -35,18 +36,21 @@ export const PROJECT_IMAGE_KINDS = [
 ] as const;
 
 const featureSchema = z.object({
+  id: nestedRowId(),
   title: requiredString("Le titre", 160),
   description: optionalText(1200),
   iconKey: optionalString(60),
 });
 
 const challengeSchema = z.object({
+  id: nestedRowId(),
   title: requiredString("Le titre", 160),
   problem: requiredString("La problématique", 2000),
   solution: requiredString("La solution", 2000),
 });
 
 const metricSchema = z.object({
+  id: nestedRowId(),
   label: requiredString("Le libellé", 80),
   value: requiredString("La valeur", 40),
   unit: optionalString(20),
@@ -54,6 +58,7 @@ const metricSchema = z.object({
 });
 
 const imageSchema = z.object({
+  id: nestedRowId(),
   mediaId: z.string().min(1, "Image requise"),
   kind: z.enum(["SCREENSHOT", "DIAGRAM", "MOCKUP", "LOGO"]).default("SCREENSHOT"),
   caption: optionalString(200),

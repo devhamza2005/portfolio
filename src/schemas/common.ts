@@ -138,6 +138,13 @@ export const idListField = () =>
     .transform((values) => Array.from(new Set(values)));
 
 /** Liste de chaînes libres (champ `tags`). */
+/**
+ * Identifiant d'une ligne enfant existante (repeater), renvoyé par le
+ * formulaire. Facultatif : une nouvelle ligne n'en a pas. Le serveur ne s'y
+ * fie que s'il désigne bien un enfant du parent enregistré.
+ */
+export const nestedRowId = () => z.string().trim().min(1).max(64).optional();
+
 export const stringListField = (max = 40) =>
   z
     .array(z.string().trim().min(1).max(160))

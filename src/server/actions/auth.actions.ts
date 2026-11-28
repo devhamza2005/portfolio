@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { AuthError } from "next-auth";
 
 import { hit, reset } from "@/lib/rate-limit";
+import { safeInternalPath } from "@/lib/safe-redirect";
 import { loginSchema } from "@/schemas/auth.schema";
 import { signIn, signOut } from "@/server/auth";
 
@@ -53,13 +54,9 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
     };
   }
 
-  const rawTarget = formData.get("from");
   // Seules les redirections internes sont acceptées : une URL absolue
   // permettrait de renvoyer l'utilisateur vers un site tiers après connexion.
-  const target =
-    typeof rawTarget === "string" && rawTarget.startsWith("/") && !rawTarget.startsWith("//")
-      ? rawTarget
-      : "/admin";
+  const target = safeInternalPath(formData.get("from"), "/admin");
 
   try {
     await signIn("credentials", { ...parsed.data, redirect: false });

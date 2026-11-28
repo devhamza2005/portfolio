@@ -32,7 +32,19 @@ const SESSION_COOKIES = [
  * racine ; `/api` sert des données ; le reste est technique. Les préfixer
  * d'une langue casserait l'authentification et les téléversements.
  */
-const NON_LOCALISES = ["/admin", "/login", "/api", "/design-system", "/_next", "/_vercel"];
+const NON_LOCALISES = [
+  "/admin",
+  "/login",
+  "/api",
+  "/design-system",
+  "/_next",
+  "/_vercel",
+  // Icônes générées par `app/icon.tsx` et `app/apple-icon.tsx` : servies SANS
+  // extension (`/icon?<hash>`), elles échappent au filtre `FICHIERS` et
+  // étaient redirigées vers `/fr/icon` — une 404.
+  "/icon",
+  "/apple-icon",
+];
 
 /** Fichiers servis tels quels : robots.txt, sitemap.xml, icônes, manifeste… */
 const FICHIERS = /\.[a-z0-9]+$/i;

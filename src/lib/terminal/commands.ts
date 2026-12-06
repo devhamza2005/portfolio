@@ -165,9 +165,7 @@ const roadmap: TerminalCommand = {
     const lines: TerminalLine[] = [line("heading", t.labels.roadmap), line("text", "")];
 
     for (const project of data.roadmapProjects) {
-      lines.push(
-        line("item", `${project.name.padEnd(42)}${project.progress}%  ${t.labels.progress}`),
-      );
+      lines.push(line("item", `${project.name.padEnd(42)}${project.phase}`));
     }
 
     lines.push(line("text", ""));

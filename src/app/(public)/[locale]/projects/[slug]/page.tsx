@@ -8,7 +8,6 @@ import {
   ChallengeList,
   FeatureGrid,
   MetricGrid,
-  ProjectGallery,
   TechnologyBreakdown,
 } from "@/components/projects/case-study-blocks";
 import { CaseStudyHero } from "@/components/projects/case-study-hero";
@@ -17,6 +16,7 @@ import { JsonLd } from "@/components/seo/json-ld";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { siteConfig } from "@/config/site";
+import { projectContactHref } from "@/lib/contact-subject";
 import { localizedPath, type Locale } from "@/lib/i18n/config";
 import { getDictionary, requireLocale } from "@/lib/i18n/dictionaries";
 import { alternatesFor, openGraph, robotsFor, truncate, twitterCard } from "@/lib/seo";
@@ -247,16 +247,11 @@ export default async function ProjectCaseStudyPage({
             text={project.learnings}
           />
 
-          <CaseStudySection
-            id="galerie"
-            index="10"
-            title={t.caseStudy.sections.gallery}
-            iconKey="Images"
-          >
-            {project.images.length > 0 ? (
-              <ProjectGallery images={project.images} kinds={t.enums.imageKind} />
-            ) : null}
-          </CaseStudySection>
+          {/*
+            Pas de galerie publique : une seule image principale par projet (la
+            couverture, affichée dans l'en-tête). Les images de galerie déjà
+            associées restent en base et dans le back-office, sans suppression.
+          */}
         </div>
       </div>
 
@@ -297,9 +292,12 @@ export default async function ProjectCaseStudyPage({
                 </Link>
               </Button>
               <Button asChild size="md">
-                <Link href={`${localizedPath(locale, "/")}#contact`}>
+                <Link
+                  href={projectContactHref(locale, project.title, t.caseStudy.contactSubject)}
+                  data-testid="project-contact-cta"
+                >
                   <Mail />
-                  {t.caseStudy.ctaContact}
+                  {t.caseStudy.learnMore}
                 </Link>
               </Button>
             </div>

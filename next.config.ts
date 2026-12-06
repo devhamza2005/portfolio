@@ -13,6 +13,13 @@ const nextConfig: NextConfig = {
    */
   cacheComponents: true,
 
+  /**
+   * Next 16.4 demande un choix explicite. `false` conserve le comportement de
+   * Next 16.3 (préchargement des liens inchangé) : l'adoption du Partial
+   * Prefetching est une évolution à part, hors du périmètre de cette release.
+   */
+  partialPrefetching: false,
+
   images: {
     // Cloudinary est le fournisseur par défaut. Les autres hôtes sont déclarés
     // ici pour que le passage à un autre StorageProvider ne casse rien.

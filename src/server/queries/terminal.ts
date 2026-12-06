@@ -1,7 +1,7 @@
 import "server-only";
 
 import { ARCHITECTURE_VIEWS } from "@/config/architecture";
-import { completionRatio } from "@/config/roadmap";
+import { projectPhase } from "@/config/roadmap";
 import { formatPeriod } from "@/lib/dates";
 import type { Locale } from "@/lib/i18n/config";
 import type { Messages } from "@/lib/i18n/dictionaries";
@@ -87,9 +87,9 @@ export async function getTerminalData(locale: Locale, t: Messages): Promise<Term
       return { id: view.id, name: views[view.id]?.name ?? view.id };
     }),
 
-    roadmapProjects: roadmapProjects.map((project) => ({
+    roadmapProjects: (roadmapProjects ?? []).map((project) => ({
       name: project.name,
-      progress: completionRatio(project),
+      phase: t.roadmap.phase[projectPhase(project)],
     })),
   };
 }

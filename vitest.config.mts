@@ -9,12 +9,15 @@ import { defineConfig } from "vitest/config";
  *
  * ── Portée volontairement limitée ──────────────────────────────────────────
  *
- * Ce projet ne teste QUE sa logique pure — parseurs, agrégateurs, formateurs,
- * fonctions de configuration — jamais le rendu de composants React. Chaque
- * module testé a été explicitement écrit sans JSX pour rester utilisable ici
- * (voir les en-têtes de `src/lib/terminal`, `src/lib/command`…). Aucun
- * `@testing-library/react`, aucun DOM simulé pour le rendu : ce n'est pas ce
- * que ces tests vérifient.
+ * Ce projet teste avant tout sa logique pure — parseurs, agrégateurs,
+ * formateurs, fonctions de configuration — écrite sans JSX pour rester
+ * utilisable ici (voir les en-têtes de `src/lib/terminal`, `src/lib/command`…).
+ *
+ * Exception ciblée : les composants interactifs dont le COMPORTEMENT doit être
+ * prouvé (ouverture d'une modale, clavier, focus) ont des tests `*.test.tsx`,
+ * exécutés dans `happy-dom` (pragma en tête de fichier) et montés avec
+ * `react-dom` + `act` — sans `@testing-library/react`, aucune dépendance
+ * ajoutée.
  *
  * ── Environnement ──────────────────────────────────────────────────────────
  *
@@ -31,7 +34,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     environment: "node",
-    include: ["src/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
     // Aucun fichier n'a besoin d'un `describe`/`it` global : les imports
     // explicites depuis `vitest` évitent une configuration ESLint dédiée.
     globals: false,
@@ -45,6 +48,7 @@ export default defineConfig({
         "src/generated/**",
         "**/*.d.ts",
         "**/*.test.ts",
+        "**/*.test.tsx",
       ],
     },
   },

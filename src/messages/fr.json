@@ -61,7 +61,6 @@
         "architecture": "Architecture Lab",
         "roadmap": "Roadmap des projets",
         "availableArchitectures": "Architectures disponibles :",
-        "progress": "terminé",
         "close": "Fermer le terminal",
         "inputAria": "Saisie de commande"
       }
@@ -128,7 +127,8 @@
     "titleBefore": "{count} compétences,",
     "titleAccent": "réparties",
     "titleAfter": "par domaine",
-    "note": "Les niveaux reflètent un usage réel : « Avancé » signifie utilisé en conditions de production, pas seulement étudié."
+    "note": "Les niveaux reflètent un usage réel : « Avancé » signifie utilisé en conditions de production, pas seulement étudié.",
+    "highlight": "Point fort"
   },
   "technologies": {
     "label": "Technologies",
@@ -383,7 +383,12 @@
     "statusLabel": "Statut",
     "technologies": "Technologies",
     "deliverables": "Livrables",
-    "progress": "{percent} % des étapes terminées",
+    "phase": {
+      "completed": "Terminé",
+      "finalizing": "En finalisation",
+      "development": "En développement",
+      "planned": "Planifié"
+    },
     "caseStudy": "Voir l'étude de cas",
     "noCaseStudy": "Étude de cas à venir",
     "status": {
@@ -510,7 +515,20 @@
     "issuedIn": "Obtenue en {date}",
     "reference": "Réf. {id}",
     "expired": "Expirée",
-    "verify": "Vérifier"
+    "verify": "Vérifier",
+    "view": "Voir le certificat",
+    "download": "Télécharger le certificat",
+    "close": "Fermer",
+    "issuedOn": "Date d'obtention",
+    "expiresOn": "Date d'expiration",
+    "credentialId": "Identifiant",
+    "noImage": "Aucune image du certificat n'est disponible pour le moment.",
+    "zoomIn": "Zoom avant",
+    "zoomOut": "Zoom arrière",
+    "resetZoom": "Réinitialiser le zoom",
+    "zoomLevel": "Niveau de zoom",
+    "viewerHint": "Molette, pincement ou boutons pour zoomer ; glissez pour vous déplacer. Clavier : + − 0 et flèches.",
+    "imageError": "L'image du certificat n'a pas pu être chargée."
   },
   "achievements": {
     "label": "Réalisations",
@@ -593,6 +611,8 @@
     "ctaTitle": "Un projet en tête ?",
     "ctaProjects": "Voir tous les projets",
     "ctaContact": "Discuter d'un projet",
+    "learnMore": "En savoir plus — Me contacter",
+    "contactSubject": "Projet : {title}",
     "theProblem": "Le problème",
     "theSolution": "La solution",
     "meta": {

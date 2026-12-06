@@ -61,7 +61,8 @@ export type TerminalData = {
   projects: { slug: string; title: string }[];
   experiences: { company: string; role: string; period: string }[];
   architectureViews: { id: string; name: string }[];
-  roadmapProjects: { name: string; progress: number }[];
+  /** Statut d'ensemble déjà traduit (Terminé, En développement…) — jamais de pourcentage. */
+  roadmapProjects: { name: string; phase: string }[];
 };
 
 /** Libellés traduits que les commandes peuvent afficher. */
@@ -85,7 +86,6 @@ export type TerminalMessages = {
     architecture: string;
     roadmap: string;
     availableArchitectures: string;
-    progress: string;
     /** Libellé accessible du bouton de fermeture. */
     close: string;
     /** Libellé accessible du champ de saisie. */

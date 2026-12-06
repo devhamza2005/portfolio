@@ -1,4 +1,3 @@
-import Image from "next/image";
 
 import { Icon } from "@/components/admin/icon";
 import { StaggerGroup, StaggerItem } from "@/components/motion/reveal";
@@ -174,48 +173,5 @@ export function TechnologyBreakdown({
         </div>
       ))}
     </div>
-  );
-}
-
-// ───────────────────────────────────────────────────────────────────────────
-//  GALERIE
-// ───────────────────────────────────────────────────────────────────────────
-
-export function ProjectGallery({
-  images,
-  kinds: IMAGE_KIND,
-}: {
-  images: ProjectDetail["images"];
-  /** Libellés de ProjectImageKind, indexés par valeur d'énumération Prisma. */
-  kinds: Record<string, string>;
-}) {
-  if (images.length === 0) return null;
-
-  return (
-    <StaggerGroup className="grid gap-4 sm:grid-cols-2">
-      {images.map((image) => (
-        <StaggerItem key={image.id} as="article">
-          <figure className="border-border overflow-hidden rounded-[var(--radius-lg)] border">
-            <div className="bg-elevated relative aspect-[16/10]">
-              <Image
-                src={image.media.url}
-                alt={image.media.alt || image.caption || ""}
-                fill
-                sizes="(max-width: 640px) 100vw, 50vw"
-                className="object-cover"
-              />
-            </div>
-            {image.caption ? (
-              <figcaption className="text-muted border-border border-t px-4 py-2.5 text-xs">
-                <span className="text-subtle me-2 font-mono text-[0.625rem] uppercase">
-                  {IMAGE_KIND[image.kind] ?? image.kind}
-                </span>
-                {image.caption}
-              </figcaption>
-            ) : null}
-          </figure>
-        </StaggerItem>
-      ))}
-    </StaggerGroup>
   );
 }

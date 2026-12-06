@@ -26,7 +26,7 @@ const DATA: TerminalData = {
     { id: "monolith", name: "Monolithe" },
     { id: "rest", name: "API REST" },
   ],
-  roadmapProjects: [{ name: "Portfolio", progress: 80 }],
+  roadmapProjects: [{ name: "Portfolio", phase: "En développement" }],
 };
 
 const T: TerminalMessages = {
@@ -62,7 +62,6 @@ const T: TerminalMessages = {
     architecture: "Architecture Lab",
     roadmap: "Roadmap",
     availableArchitectures: "Architectures disponibles :",
-    progress: "terminé",
     close: "Fermer",
     inputAria: "Saisie",
   },
@@ -136,10 +135,11 @@ describe("runCommand — about / skills / projects / experience / roadmap", () =
     expect(text).toContain("2024 — aujourd'hui");
   });
 
-  it("roadmap affiche la progression de chaque projet", () => {
+  it("roadmap affiche le statut de chaque projet, sans pourcentage", () => {
     const result = runCommand("roadmap", context());
     const text = result.lines.map((line) => line.text).join("\n");
-    expect(text).toContain("80%");
+    expect(text).toContain("En développement");
+    expect(text).not.toMatch(/\d+\s*%/);
     expect(text).toContain("Portfolio");
   });
 });

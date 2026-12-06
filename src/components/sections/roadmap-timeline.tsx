@@ -7,14 +7,15 @@ import { useMemo, useState } from "react";
 import {
   ROADMAP_STAGES,
   STAGE_TECHS,
-  completionRatio,
+  completedPrefix,
+  projectPhase,
+  type ProjectPhase,
   type RoadmapProject,
   type StageDetail as StageDetailData,
   type StageId,
   type StageStatus,
 } from "@/config/roadmap";
 import { INTL_LOCALES, localizedPath, type Locale } from "@/lib/i18n/config";
-import { interpolate } from "@/lib/i18n/format";
 import { cn } from "@/lib/utils";
 
 /**
@@ -59,7 +60,8 @@ export type RoadmapMessages = {
   statusLabel: string;
   technologies: string;
   deliverables: string;
-  progress: string;
+  /** Statut d'ensemble, déduit des étapes (voir `projectPhase`). */
+  phase: Record<ProjectPhase, string>;
   caseStudy: string;
   noCaseStudy: string;
   stages: Record<string, StageMessages>;
@@ -112,7 +114,9 @@ export function RoadmapTimeline({
     setStageId(null);
   }
 
-  const ratio = completionRatio(project);
+  const phase = projectPhase(project);
+  // Le rail ne se remplit que sur les étapes terminées SANS interruption.
+  const ratio = (completedPrefix(project) / ROADMAP_STAGES.length) * 100;
   const count = ROADMAP_STAGES.length;
   // Le rail relie le centre du premier jalon à celui du dernier.
   const inset = `${50 / count}%`;
@@ -148,8 +152,8 @@ export function RoadmapTimeline({
         <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2">
           <h3 className="font-display min-w-0 flex-1 text-base font-semibold">{project.name}</h3>
 
-          <span className="text-subtle font-mono text-xs tabular-nums">
-            {interpolate(t.progress, { percent: ratio })}
+          <span className="text-subtle font-mono text-xs" data-testid="roadmap-phase">
+            {t.phase[phase]}
           </span>
 
           {project.slug ? (
@@ -163,21 +167,6 @@ export function RoadmapTimeline({
           ) : (
             <span className="text-subtle text-xs">{t.noCaseStudy}</span>
           )}
-        </div>
-
-        {/* Barre de progression globale */}
-        <div
-          className="bg-elevated mb-6 h-1 overflow-hidden rounded-full"
-          role="meter"
-          aria-valuenow={ratio}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-label={interpolate(t.progress, { percent: ratio })}
-        >
-          <div
-            className="h-full rounded-full bg-[linear-gradient(90deg,var(--hf-gradient-via),var(--hf-gradient-from))] transition-[width] duration-500"
-            style={{ width: `${ratio}%` }}
-          />
         </div>
 
         {/* ── Frise ──────────────────────────────────────────────────── */}

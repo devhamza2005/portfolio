@@ -111,17 +111,6 @@ function allStages(status: StageStatus): Record<StageId, StageStatus> {
   >;
 }
 
-/** Étapes terminées jusqu'à `current` incluse ou non, le reste en attente. */
-function upTo(current: StageId, includeCurrent = false): Record<StageId, StageStatus> {
-  const index = ROADMAP_STAGES.indexOf(current);
-  return Object.fromEntries(
-    ROADMAP_STAGES.map((stage, position) => [
-      stage,
-      position < index ? "completed" : position === index ? (includeCurrent ? "completed" : "current") : "pending",
-    ]),
-  ) as Record<StageId, StageStatus>;
-}
-
 export const ROADMAP_PROJECTS: readonly RoadmapProject[] = [
   {
     id: "conventions",
@@ -132,16 +121,8 @@ export const ROADMAP_PROJECTS: readonly RoadmapProject[] = [
     stages: allStages("completed"),
   },
   {
-    id: "university",
-    name: "University Management — Microservices",
-    slug: null,
-    techs: ["Spring Boot", "Microservices", "Docker", "PostgreSQL"],
-    // ⚠️ Projet absent de la base : avancement à confirmer.
-    stages: upTo("development"),
-  },
-  {
     id: "cabinet",
-    name: "Cabinet Medical",
+    name: "Cabinet Médical — V1 & V2",
     slug: "cabinet-medical",
     techs: ["Java", "MySQL", "JavaFX"],
     stages: allStages("completed"),
@@ -150,7 +131,8 @@ export const ROADMAP_PROJECTS: readonly RoadmapProject[] = [
     id: "parking",
     name: "Parking Management RFID",
     slug: "parking-management-rfid",
-    techs: ["Python", "RFID", "Tkinter", "MySQL"],
+    // Stack confirmée par le propriétaire (06/12/2026) et vérifiée dans le code source.
+    techs: ["Next.js", "Najm API", "Python", "OpenCV", "MQTT", "RFID"],
     stages: allStages("completed"),
   },
   {
@@ -180,7 +162,48 @@ export const ROADMAP_PROJECTS: readonly RoadmapProject[] = [
   },
 ];
 
-/** Part d'étapes terminées, en pourcentage — alimente la barre de progression. */
+/**
+ * Entrées dont l'avancement est VÉRIFIÉ : seules à être importées visibles
+ * par `db:import-roadmap` sur une base vide. Les autres sont importées
+ * MASQUÉES — leurs dix étapes « terminées » sont déduites du statut global,
+ * pas constatées — et se réaffichent depuis /admin/roadmap une fois confirmées.
+ * (University Management, projet retiré, ne fait plus partie des données.)
+ */
+export const ROADMAP_VERIFIED_IDS: readonly string[] = ["portfolio"];
+
+/**
+ * Statut d'ensemble d'un projet, déduit de ses étapes — jamais saisi à part,
+ * donc jamais en contradiction avec elles :
+ *
+ *  • `completed`  (Terminé)          toutes les étapes jusqu'au déploiement
+ *                                    sont terminées (la maintenance peut se poursuivre) ;
+ *  • `finalizing` (En finalisation)  le développement est terminé, les
+ *                                    dernières étapes sont en cours ou à venir ;
+ *  • `development`(En développement) au moins une étape est commencée ;
+ *  • `planned`    (Planifié)         aucune étape n'est commencée.
+ *
+ * Remplace l'ancien pourcentage : un ratio d'étapes n'a de sens que si chacune
+ * est vérifiée, ce qui n'est pas le cas des projets en cours.
+ */
+export type ProjectPhase = "completed" | "finalizing" | "development" | "planned";
+
+export function projectPhase(project: RoadmapProject): ProjectPhase {
+  const beforeMaintenance = ROADMAP_STAGES.filter((stage) => stage !== "maintenance");
+  if (beforeMaintenance.every((stage) => project.stages[stage] === "completed")) return "completed";
+  if (project.stages.development === "completed") return "finalizing";
+  const started = ROADMAP_STAGES.some(
+    (stage) => project.stages[stage] === "completed" || project.stages[stage] === "current",
+  );
+  return started ? "development" : "planned";
+}
+
+/** Nombre d'étapes terminées SANS interruption depuis la première — trace le rail de la frise. */
+export function completedPrefix(project: RoadmapProject): number {
+  const index = ROADMAP_STAGES.findIndex((stage) => project.stages[stage] !== "completed");
+  return index === -1 ? ROADMAP_STAGES.length : index;
+}
+
+/** Part d'étapes terminées, en pourcentage. */
 export function completionRatio(project: RoadmapProject): number {
   const done = ROADMAP_STAGES.filter((stage) => project.stages[stage] === "completed").length;
   return Math.round((done / ROADMAP_STAGES.length) * 100);

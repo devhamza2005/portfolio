@@ -689,10 +689,10 @@ export const NEW_EDUCATION = {
 };
 
 /** Les formations existantes descendent d'un rang pour laisser la nouvelle en tête. */
-export const EDUCATION_ORDER_SHIFT: { school: string; degree: string; order: Change<number> }[] = [
-  { school: "SUP2I / SUPEMIR", degree: "Licence en Développement Web et Logiciel", order: { from: 0, to: 1 } },
-  { school: "SUP2I", degree: "DEUG en Réseaux et Développement", order: { from: 1, to: 2 } },
-  { school: "Baccalauréat", degree: "Baccalauréat Sciences Physiques", order: { from: 2, to: 3 } },
+export const EDUCATION_ORDER_SHIFT = [
+  { schools: ["SUP2I / SUPEMIR"], degree: "Licence en Développement Web et Logiciel", order: { from: 0, to: 1 } },
+  { schools: ["SUP2I", "SUP2I / SUPEMIR"], degree: "DEUG en Réseaux et Développement", order: { from: 1, to: 2 } },
+  { schools: ["Baccalauréat", "Lycée Mohammed VI — Sidi Moumen"], degree: "Baccalauréat Sciences Physiques", order: { from: 2, to: 3 } },
 ];
 
 const BIO_LONG_REST =

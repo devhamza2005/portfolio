@@ -36,6 +36,7 @@ import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 
 import { PrismaClient } from "../src/generated/prisma/client";
+import { planEducationOrder } from "./content/education-order";
 import {
   CERTIFICATIONS,
   EDUCATION_ORDER_SHIFT,
@@ -365,14 +366,17 @@ async function run(tx: Tx, write: boolean) {
     if (write) await tx.education.create({ data: { ...NEW_EDUCATION } });
   }
   for (const shift of EDUCATION_ORDER_SHIFT) {
-    const scope = `formation ${shift.school} — ${shift.degree}`;
-    const row = await tx.education.findFirst({ where: { school: shift.school, degree: shift.degree } });
-    if (!row) {
-      log("CONFLIT", scope, "introuvable — ignorée");
-      continue;
+    const scope = `formation ${shift.degree}`;
+    const rows = await tx.education.findMany({
+      where: { degree: shift.degree },
+      select: { id: true, school: true, order: true },
+      take: 2,
+    });
+    const plan = planEducationOrder(rows, shift.schools, shift.order);
+    log(plan.kind, scope, plan.detail);
+    if (write && plan.kind === "MODIF") {
+      await tx.education.update({ where: { id: plan.id }, data: { order: plan.order } });
     }
-    const value = guarded(scope, "order", row.order, shift.order);
-    if (write && value !== undefined) await tx.education.update({ where: { id: row.id }, data: { order: value as number } });
   }
 
   // ── Profil et statistiques ─────────────────────────────────────────────
@@ -602,7 +606,12 @@ async function main() {
 
   // 2. Application réelle, atomique.
   lines.length = 0;
-  await db.$transaction((tx) => run(tx, true), { timeout: 120_000 });
+  await db.$transaction(async (tx) => {
+    await run(tx, true);
+    if (!SKIP_CONFLICTS && lines.some((line) => line.kind === "CONFLIT" || line.kind === "BLOQUÉ")) {
+      throw new Error("Un conflit ou blocage est apparu pendant l’application.");
+    }
+  }, { timeout: 120_000, isolationLevel: "Serializable" });
   console.log("\n✅ Application terminée (transaction validée).");
   const applied = lines.filter((line) => line.kind === "CRÉATION" || line.kind === "MODIF").length;
   console.log(`   ${applied} écriture(s) effectuée(s).\n`);

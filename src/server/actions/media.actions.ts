@@ -10,7 +10,7 @@ import {
   UnauthorizedError,
   requirePermissionOrThrow,
 } from "@/server/guards";
-import { getStorage } from "@/server/storage";
+import { getStorage, toMediaProvider } from "@/server/storage";
 import type { ActionResult } from "@/server/actions/resource.actions";
 
 const updateMediaSchema = z.object({
@@ -56,6 +56,7 @@ export async function getMediaUsage(id: string) {
   // anonyme pouvait déclencher huit requêtes en base par appel.
   await requirePermissionOrThrow("media.upload");
 
+  const media = await db.media.findUnique({ where: { id }, select: { url: true } });
   const [projectCovers, projectImages, technologies, experiences, education, certifications, profileAvatar, profileOg] =
     await Promise.all([
       db.project.count({ where: { coverId: id } }),
@@ -63,7 +64,9 @@ export async function getMediaUsage(id: string) {
       db.technology.count({ where: { logoId: id } }),
       db.experience.count({ where: { logoId: id } }),
       db.education.count({ where: { logoId: id } }),
-      db.certification.count({ where: { imageId: id } }),
+      db.certification.count({
+        where: { OR: [{ imageId: id }, ...(media ? [{ fileUrl: media.url }] : [])] },
+      }),
       db.profile.count({ where: { avatarId: id } }),
       db.profile.count({ where: { ogImageId: id } }),
     ]);
@@ -77,6 +80,7 @@ export async function getMediaUsage(id: string) {
     { label: "certification", count: certifications },
     { label: "photo de profil", count: profileAvatar },
     { label: "image de partage (OG)", count: profileOg },
+    { label: "CV du profil", count: media ? await db.profile.count({ where: { cvUrl: media.url } }) : 0 },
   ].filter((usage) => usage.count > 0);
 
   return { total: usages.reduce((sum, usage) => sum + usage.count, 0), usages };
@@ -92,6 +96,9 @@ export async function getMediaUsage(id: string) {
 export async function deleteMediaAction(id: string): Promise<ActionResult<null>> {
   try {
     await requirePermissionOrThrow("media.delete");
+
+    const storage = getStorage();
+    if (!storage) return { ok: false, error: "Stockage indisponible dans cet environnement." };
 
     const usage = await getMediaUsage(id);
     if (usage.total > 0) {
@@ -110,13 +117,16 @@ export async function deleteMediaAction(id: string): Promise<ActionResult<null>>
     });
 
     if (!media) return { ok: false, error: "Média introuvable." };
+    if (media.publicId && media.provider !== toMediaProvider(storage.name)) {
+      return { ok: false, error: "Le fournisseur de ce média est indisponible." };
+    }
 
     await db.media.delete({ where: { id } });
 
     if (media.publicId) {
       // Un échec ici ne doit pas remonter comme une erreur à l'utilisateur :
       // la ligne est déjà supprimée, le fichier orphelin est sans impact.
-      await getStorage()
+      await storage
         .remove(media.publicId, media.mime)
         .catch((error: unknown) => {
           console.warn("[media.actions] fichier distant non supprimé :", error);

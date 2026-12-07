@@ -30,7 +30,7 @@ export function SkillsSection({
   proficiency,
 }: {
   groups: SkillGroup[];
-  t: { label: string; titleBefore: string; titleAccent: string; titleAfter: string; note: string };
+  t: { label: string; titleBefore: string; titleAccent: string; titleAfter: string; note: string; highlight: string };
   /** Libellés des niveaux, indexés par valeur d'énumération Prisma. */
   proficiency: Record<string, string>;
 }) {
@@ -76,6 +76,7 @@ export function SkillsSection({
             groupIcons={groupIcons}
             skillIcons={skillIcons}
             proficiency={proficiency}
+            highlightLabel={t.highlight}
           />
         </Reveal>
       </div>

@@ -1,5 +1,5 @@
 import type { PrismaClient } from "../src/generated/prisma/client";
-import { ROADMAP_PROJECTS, ROADMAP_STAGES, type StageStatus } from "../src/config/roadmap";
+import { ROADMAP_PROJECTS, ROADMAP_STAGES, ROADMAP_VERIFIED_IDS, type StageStatus } from "../src/config/roadmap";
 
 /**
  * Reprise de la roadmap d'origine (`src/config/roadmap.ts`) en base.
@@ -72,6 +72,8 @@ export async function seedRoadmap(
         techs: [...item.techs],
         projectId: project?.id ?? null,
         order,
+        // Avancement non vérifié (déduit) → importé masqué : voir ROADMAP_VERIFIED_IDS.
+        visible: ROADMAP_VERIFIED_IDS.includes(item.id),
         stages: {
           create: ROADMAP_STAGES.map((stage, stageOrder) => ({
             stage,

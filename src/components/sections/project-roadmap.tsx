@@ -30,11 +30,10 @@ import type { Locale } from "@/lib/i18n/config";
  * élaguées par le bundler.
  */
 export async function ProjectRoadmap({ t, locale }: { t: RoadmapMessages & { label: string; title: string; intro: string }; locale: Locale }) {
-  // Lue en base (repli sur les données d'origine tant qu'elle est vide) :
-  // voir src/server/queries/roadmap.ts.
+  // Lue en base, sans aucune donnée de repli : voir src/server/queries/roadmap.ts.
   const projects = await getRoadmapProjects();
-  // Aucun projet visible : la section se masque, comme toutes les autres.
-  if (projects.length === 0) return null;
+  // Base indisponible (`null`) ou aucun projet visible : la section se masque.
+  if (!projects || projects.length === 0) return null;
 
   return (
     <Section id="roadmap">

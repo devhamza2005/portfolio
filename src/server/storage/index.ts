@@ -10,13 +10,19 @@ export type { StorageProvider, StoredFile, UploadOptions } from "./types";
 /**
  * Sélection du fournisseur de stockage — unique point de bascule.
  *
- * Repli automatique : si `STORAGE_PROVIDER=cloudinary` mais que les clés sont
- * absentes, on utilise le disque local plutôt que d'échouer au démarrage.
- * Cela permet de développer sans compte Cloudinary.
+ * Sur Vercel, seules les écritures Cloudinary de production sont disponibles.
+ * Le repli sur disque reste réservé aux installations hors Vercel.
  */
-export function getStorage(): StorageProvider {
+export function getStorage(): StorageProvider | null {
+  if (process.env.VERCEL_ENV === "preview") return null;
+  if (process.env.VERCEL === "1") {
+    return process.env.VERCEL_ENV === "production" && isCloudinaryConfigured
+      ? cloudinaryProvider
+      : null;
+  }
   if (env.STORAGE_PROVIDER === "cloudinary") {
-    return isCloudinaryConfigured ? cloudinaryProvider : localProvider;
+    if (isCloudinaryConfigured) return cloudinaryProvider;
+    return env.NODE_ENV === "production" ? null : localProvider;
   }
   return localProvider;
 }
@@ -24,11 +30,11 @@ export function getStorage(): StorageProvider {
 /** Indique au back-office quel fournisseur est réellement actif. */
 export function getStorageStatus() {
   const requested = env.STORAGE_PROVIDER;
-  const active = getStorage().name;
+  const active = getStorage()?.name ?? null;
   return {
     requested,
     active,
-    degraded: requested === "cloudinary" && active === "local",
+    degraded: requested !== active,
   };
 }
 

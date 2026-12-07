@@ -1,10 +1,11 @@
 "use client";
 
 import { AlertCircle, CheckCircle2, Loader2, Send } from "lucide-react";
-import { useActionState } from "react";
+import { useActionState, useEffect, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
 import { FieldError, Input, Label, Textarea } from "@/components/ui/input";
+import { readSubjectParam } from "@/lib/contact-subject";
 import type { Locale } from "@/lib/i18n/config";
 import { type ContactState, sendContactMessage } from "@/server/actions/contact.actions";
 
@@ -40,6 +41,15 @@ export type ContactFormMessages = {
  */
 export function ContactForm({ t, locale }: { t: ContactFormMessages; locale: Locale }) {
   const [state, formAction, isPending] = useActionState(sendContactMessage, INITIAL);
+  const subjectRef = useRef<HTMLInputElement>(null);
+
+  // « En savoir plus — Me contacter » (études de cas) : sujet prérempli via
+  // `?subject=…`. Lu dans le navigateur — l'accueil reste statique — et
+  // appliqué seulement si le champ est vide (jamais d'écrasement d'une saisie).
+  useEffect(() => {
+    const subject = readSubjectParam(window.location.search);
+    if (subject && subjectRef.current && !subjectRef.current.value) subjectRef.current.value = subject;
+  }, []);
 
   if (state.status === "success") {
     return (
@@ -107,6 +117,7 @@ export function ContactForm({ t, locale }: { t: ContactFormMessages; locale: Loc
       <div className="grid gap-2">
         <Label htmlFor="contact-subject">{t.subject}</Label>
         <Input
+          ref={subjectRef}
           id="contact-subject"
           name="subject"
           placeholder={t.subjectPlaceholder}

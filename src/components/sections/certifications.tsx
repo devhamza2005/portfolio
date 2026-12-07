@@ -2,11 +2,15 @@ import { ExternalLink, FileText } from "lucide-react";
 import Image from "next/image";
 
 import { Icon } from "@/components/admin/icon";
+import {
+  CertificateViewer,
+  type CertificateViewerLabels,
+} from "@/components/certifications/certificate-viewer";
 import { Reveal, Section, StaggerGroup, StaggerItem } from "@/components/motion/reveal";
 import { SectionLabel } from "@/components/motion/text-reveal";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { formatMonthYear } from "@/lib/dates";
+import { formatFullDate, formatMonthYear } from "@/lib/dates";
 import type { Locale } from "@/lib/i18n/config";
 import { interpolate } from "@/lib/i18n/format";
 import { sectionIndex } from "@/config/sections";
@@ -43,9 +47,31 @@ export function Certifications({
 }: {
   certifications: Certification[];
   locale: Locale;
-  t: { label: string; title: string; issuedIn: string; reference: string; expired: string; verify: string };
+  t: { label: string; title: string; issuedIn: string; reference: string; expired: string; verify: string } & Omit<
+    CertificateViewerLabels,
+    "expired" | "verify"
+  >;
 }) {
   if (certifications.length === 0) return null;
+
+  // Libellés de la modale de consultation — tous issus du dictionnaire.
+  const viewerLabels: CertificateViewerLabels = {
+    view: t.view,
+    download: t.download,
+    close: t.close,
+    issuedOn: t.issuedOn,
+    expiresOn: t.expiresOn,
+    expired: t.expired,
+    credentialId: t.credentialId,
+    verify: t.verify,
+    noImage: t.noImage,
+    zoomIn: t.zoomIn,
+    zoomOut: t.zoomOut,
+    resetZoom: t.resetZoom,
+    zoomLevel: t.zoomLevel,
+    viewerHint: t.viewerHint,
+    imageError: t.imageError,
+  };
 
   return (
     <Section id="certifications">
@@ -103,6 +129,24 @@ export function Certifications({
                   </div>
 
                   <div className="mt-auto flex flex-wrap items-center gap-2">
+                    {/* Consultation détaillée : données du CMS, dates formatées ici (serveur). */}
+                    <CertificateViewer
+                      locale={locale}
+                      labels={viewerLabels}
+                      certification={{
+                        id: certification.id,
+                        name: certification.name,
+                        issuer: certification.issuer,
+                        description: certification.description,
+                        issuedOn: certification.issueDate ? formatFullDate(certification.issueDate, locale) : null,
+                        expiresOn: certification.expiryDate ? formatFullDate(certification.expiryDate, locale) : null,
+                        expired,
+                        credentialId: certification.credentialId,
+                        credentialUrl: certification.credentialUrl,
+                        fileUrl: certification.fileUrl,
+                        image: certification.image ? { url: certification.image.url, alt: certification.image.alt } : null,
+                      }}
+                    />
                     {certification.featured ? (
                       <Badge variant="ember" size="sm">
                         Mise en avant

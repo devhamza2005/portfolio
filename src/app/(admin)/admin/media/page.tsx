@@ -45,10 +45,9 @@ export default async function MediaPage() {
         >
           <AlertTriangle className="mt-0.5 size-4 shrink-0" />
           <span>
-            Cloudinary est demandé mais ses clés sont absentes : les fichiers sont écrits sur le
-            disque local. Sur Vercel, ils disparaîtraient au prochain déploiement — renseignez
-            <code className="mx-1 font-mono text-xs">CLOUDINARY_*</code> dans votre fichier
-            <code className="mx-1 font-mono text-xs">.env</code>.
+            {storage.active === null
+              ? "Le téléversement et la suppression de fichiers sont indisponibles dans cet environnement."
+              : "Cloudinary est indisponible. Les nouveaux fichiers sont stockés sur le disque local."}
           </span>
         </div>
       ) : null}

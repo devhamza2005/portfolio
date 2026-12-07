@@ -1,4 +1,4 @@
-import { ArrowLeft, ExternalLink, FileText } from "lucide-react";
+import { ArrowLeft, ExternalLink, FileText, Mail } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -9,6 +9,7 @@ import { Reveal } from "@/components/motion/reveal";
 import { TextReveal } from "@/components/motion/text-reveal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { projectContactHref } from "@/lib/contact-subject";
 import { formatYearRange } from "@/lib/dates";
 import { localizedPath, type Locale } from "@/lib/i18n/config";
 import { interpolate } from "@/lib/i18n/format";
@@ -28,6 +29,9 @@ type CaseStudyMessages = {
   viewCode: string;
   newWindow: string;
   documentation: string;
+  /** « En savoir plus — Me contacter » et modèle du sujet prérempli (`{title}`). */
+  learnMore: string;
+  contactSubject: string;
   meta: { role: string; client: string; team: string; teamValue: string; period: string };
 };
 
@@ -70,8 +74,6 @@ export function CaseStudyHero({
       icon: "CalendarDays",
     },
   ].filter(Boolean) as { label: string; value: string; icon: string }[];
-
-  const hasLinks = Boolean(project.demoUrl || project.repoUrl || project.docUrl);
 
   return (
     <section className="relative overflow-hidden pt-28 pb-12 sm:pt-32">
@@ -125,42 +127,48 @@ export function CaseStudyHero({
               <p className="text-muted mt-5 max-w-2xl leading-relaxed">{project.summary}</p>
             </Reveal>
 
-            {hasLinks ? (
-              /*
-                Ces liens quittent le site dans un nouvel onglet. La mention
-                « nouvelle fenêtre » est réservée aux lecteurs d'écran : à la
-                souris le changement est visible, au clavier il ne l'est pas.
-              */
-              <Reveal delay={0.5} className="mt-7 flex flex-wrap items-center gap-3">
-                {project.demoUrl ? (
-                  <Button asChild size="md">
-                    <a href={project.demoUrl} target="_blank" rel="noreferrer noopener">
-                      <ExternalLink />
-                      {t.viewDemo}
-                      <span className="sr-only">{t.newWindow}</span>
-                    </a>
-                  </Button>
-                ) : null}
-                {project.repoUrl ? (
-                  <Button asChild size="md" variant="secondary">
-                    <a href={project.repoUrl} target="_blank" rel="noreferrer noopener">
-                      <GithubIcon className="size-4" />
-                      {t.viewCode}
-                      <span className="sr-only">{t.newWindow}</span>
-                    </a>
-                  </Button>
-                ) : null}
-                {project.docUrl ? (
-                  <Button asChild size="md" variant="ghost">
-                    <a href={project.docUrl} target="_blank" rel="noreferrer noopener">
-                      <FileText />
-                      {t.documentation}
-                      <span className="sr-only">{t.newWindow}</span>
-                    </a>
-                  </Button>
-                ) : null}
-              </Reveal>
-            ) : null}
+            {/*
+              Les liens externes quittent le site dans un nouvel onglet. La
+              mention « nouvelle fenêtre » est réservée aux lecteurs d'écran : à
+              la souris le changement est visible, au clavier il ne l'est pas.
+              Le dernier bouton, toujours présent, invite à demander plus de
+              détails via le formulaire de contact (sujet prérempli).
+            */}
+            <Reveal delay={0.5} className="mt-7 flex flex-wrap items-center gap-3">
+              {project.demoUrl ? (
+                <Button asChild size="md">
+                  <a href={project.demoUrl} target="_blank" rel="noreferrer noopener">
+                    <ExternalLink />
+                    {t.viewDemo}
+                    <span className="sr-only">{t.newWindow}</span>
+                  </a>
+                </Button>
+              ) : null}
+              {project.repoUrl ? (
+                <Button asChild size="md" variant="secondary">
+                  <a href={project.repoUrl} target="_blank" rel="noreferrer noopener">
+                    <GithubIcon className="size-4" />
+                    {t.viewCode}
+                    <span className="sr-only">{t.newWindow}</span>
+                  </a>
+                </Button>
+              ) : null}
+              {project.docUrl ? (
+                <Button asChild size="md" variant="ghost">
+                  <a href={project.docUrl} target="_blank" rel="noreferrer noopener">
+                    <FileText />
+                    {t.documentation}
+                    <span className="sr-only">{t.newWindow}</span>
+                  </a>
+                </Button>
+              ) : null}
+              <Button asChild size="md" variant="outline">
+                <Link href={projectContactHref(locale, project.title, t.contactSubject)}>
+                  <Mail />
+                  {t.learnMore}
+                </Link>
+              </Button>
+            </Reveal>
           </div>
 
           {/* Visuel : couverture si elle existe, sinon fiche d'identité du projet */}

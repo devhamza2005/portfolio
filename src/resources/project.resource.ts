@@ -69,7 +69,7 @@ export const projectResource = defineResource({
     { name: "endDate", label: "Date de fin", type: "date", span: 4, group: "Contexte" },
 
     // ── Médias et liens ───────────────────────────────────────────────────
-    { name: "coverId", label: "Image de couverture", type: "image", folder: "projects", span: 12, group: "Médias & liens" },
+    { name: "coverId", label: "Image de couverture", type: "image", folder: "projects", span: 12, group: "Médias & liens", hint: "Image principale — la SEULE image affichée publiquement (cartes et étude de cas). Sans image, un repli discret s'affiche." },
     { name: "demoUrl", label: "Démo en ligne", type: "url", span: 4, group: "Médias & liens", placeholder: "https://…" },
     { name: "repoUrl", label: "Dépôt GitHub", type: "url", span: 4, group: "Médias & liens", placeholder: "https://github.com/…" },
     { name: "docUrl", label: "Documentation", type: "url", span: 4, group: "Médias & liens" },
@@ -138,6 +138,7 @@ export const projectResource = defineResource({
       max: 30,
       span: 12,
       group: "Détails",
+      hint: "Conservées en base mais non affichées publiquement : une seule image par projet (la couverture).",
       fields: [
         { name: "mediaId", label: "Image", type: "image", folder: "projects", required: true, span: 6 },
         { name: "kind", label: "Type", type: "select", options: [...PROJECT_IMAGE_KINDS], span: 3 },

@@ -41,6 +41,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Permission insuffisante." }, { status: 403 });
   }
 
+  const storage = getStorage();
+  if (!storage) {
+    return NextResponse.json({ error: "Stockage indisponible dans cet environnement." }, { status: 503 });
+  }
+
   let formData: FormData;
   try {
     formData = await request.formData();
@@ -110,7 +115,6 @@ export async function POST(request: Request) {
   const alt = typeof altRaw === "string" ? altRaw.slice(0, 200) : "";
 
   try {
-    const storage = getStorage();
     const stored = await storage.upload(buffer, {
       folder,
       filename: file.name,

@@ -24,6 +24,7 @@ export function SkillsTabs({
   groupIcons,
   skillIcons,
   proficiency,
+  highlightLabel,
 }: {
   groups: SkillGroup[];
   groupIcons: Record<string, React.ReactNode>;
@@ -36,6 +37,8 @@ export function SkillsTabs({
    * clé de cache de TOUTES les compétences. On traduit ici, à l'affichage.
    */
   proficiency: Record<string, string>;
+  /** Badge « Point fort », traduit (était codé en dur en français). */
+  highlightLabel: string;
 }) {
   const [value, setValue] = useState(groups[0]?.slug ?? "");
 
@@ -84,6 +87,7 @@ export function SkillsTabs({
                 icon={skillIcons[skill.id] ?? null}
                 color={skill.color}
                 highlighted={skill.highlighted}
+                highlightLabel={highlightLabel}
                 index={index}
                 active={value === group.slug}
               />
@@ -102,6 +106,7 @@ function SkillBar({
   icon,
   color,
   highlighted,
+  highlightLabel,
   index,
   active,
 }: {
@@ -111,6 +116,7 @@ function SkillBar({
   icon: React.ReactNode;
   color: string | null;
   highlighted: boolean;
+  highlightLabel: string;
   index: number;
   active: boolean;
 }) {
@@ -132,7 +138,7 @@ function SkillBar({
           </span>
           {highlighted ? (
             <Badge variant="brand" size="sm" className="shrink-0">
-              Point fort
+              {highlightLabel}
             </Badge>
           ) : null}
         </span>
@@ -145,6 +151,8 @@ function SkillBar({
         aria-valuenow={percent}
         aria-valuemin={0}
         aria-valuemax={100}
+        // Annonce le NIVEAU déclaré, pas la largeur de la barre (aucun pourcentage de maîtrise).
+        aria-valuetext={label}
         aria-label={`${name} — ${label}`}
       >
         <motion.div

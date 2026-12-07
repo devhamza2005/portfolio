@@ -61,7 +61,6 @@
         "architecture": "Architecture Lab",
         "roadmap": "Project Roadmap",
         "availableArchitectures": "Available architectures:",
-        "progress": "complete",
         "close": "Close the terminal",
         "inputAria": "Command input"
       }
@@ -128,7 +127,8 @@
     "titleBefore": "{count} skills,",
     "titleAccent": "grouped",
     "titleAfter": "by domain",
-    "note": "Levels reflect real use: “Advanced” means used in production conditions, not merely studied."
+    "note": "Levels reflect real use: “Advanced” means used in production conditions, not merely studied.",
+    "highlight": "Key skill"
   },
   "technologies": {
     "label": "Technologies",
@@ -383,7 +383,12 @@
     "statusLabel": "Status",
     "technologies": "Technologies",
     "deliverables": "Deliverables",
-    "progress": "{percent}% of stages completed",
+    "phase": {
+      "completed": "Completed",
+      "finalizing": "Finalizing",
+      "development": "In development",
+      "planned": "Planned"
+    },
     "caseStudy": "View the case study",
     "noCaseStudy": "Case study coming",
     "status": {
@@ -510,7 +515,20 @@
     "issuedIn": "Issued in {date}",
     "reference": "Ref. {id}",
     "expired": "Expired",
-    "verify": "Verify"
+    "verify": "Verify",
+    "view": "View certificate",
+    "download": "Download certificate",
+    "close": "Close",
+    "issuedOn": "Issue date",
+    "expiresOn": "Expiry date",
+    "credentialId": "Credential ID",
+    "noImage": "No certificate image is available yet.",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "resetZoom": "Reset zoom",
+    "zoomLevel": "Zoom level",
+    "viewerHint": "Scroll, pinch or use the buttons to zoom; drag to move around. Keyboard: + − 0 and arrow keys.",
+    "imageError": "The certificate image could not be loaded."
   },
   "achievements": {
     "label": "Achievements",
@@ -593,6 +611,8 @@
     "ctaTitle": "Got a project in mind?",
     "ctaProjects": "View all projects",
     "ctaContact": "Discuss a project",
+    "learnMore": "Learn more — Contact me",
+    "contactSubject": "Project: {title}",
     "theProblem": "The problem",
     "theSolution": "The solution",
     "meta": {
